@@ -1,0 +1,648 @@
+﻿{
+    "info":  {
+                 "name":  "SkateBase API",
+                 "description":  "Backend API for SkateBase - A skateboard discovery and learning platform",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+                 "_postman_id":  "skatebase-api",
+                 "version":  "1.0.0"
+             },
+    "auth":  {
+                 "type":  "bearer",
+                 "bearer":  [
+                                {
+                                    "key":  "token",
+                                    "value":  "{{access_token}}",
+                                    "type":  "string"
+                                }
+                            ]
+             },
+    "variable":  [
+                     {
+                         "key":  "baseUrl",
+                         "value":  "http://localhost:3000",
+                         "type":  "string"
+                     },
+                     {
+                         "key":  "access_token",
+                         "value":  "",
+                         "type":  "string"
+                     },
+                     {
+                         "key":  "spotId",
+                         "value":  "",
+                         "type":  "string"
+                     },
+                     {
+                         "key":  "activityId",
+                         "value":  "",
+                         "type":  "string"
+                     },
+                     {
+                         "key":  "categoryId",
+                         "value":  "",
+                         "type":  "string"
+                     }
+                 ],
+    "item":  [
+                 {
+                     "name":  "Health Check",
+                     "item":  [
+                                  {
+                                      "name":  "GET /health",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/health",
+                                                      "description":  "Check server health"
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "Auth",
+                     "item":  [
+                                  {
+                                      "name":  "POST /api/auth/google - Google Login",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  "{{baseUrl}}/api/auth/google",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"idToken\": \"google_id_token_from_frontend\"\n}",
+                                                                   "options":  {
+                                                                                   "raw":  {
+                                                                                               "language":  "json"
+                                                                                           }
+                                                                               }
+                                                               },
+                                                      "description":  "Authenticate with Google ID Token. Returns JWT access_token and user profile."
+                                                  }
+                                  },
+                                  {
+                                      "name":  "GET /api/auth/me - Get Profile",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/auth/me",
+                                                      "description":  "Get current authenticated user profile"
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "Categories (Public)",
+                     "item":  [
+                                  {
+                                      "name":  "GET /api/categories",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/categories",
+                                                      "description":  "List all categories (public)"
+                                                  }
+                                  },
+                                  {
+                                      "name":  "GET /api/categories/:id",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/categories/{{categoryId}}",
+                                                      "description":  "Get category detail by ID"
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "Spots",
+                     "item":  [
+                                  {
+                                      "name":  "GET /api/spots",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/spots",
+                                                      "description":  "List spots with optional filters",
+                                                      "queryParams":  [
+                                                                          {
+                                                                              "key":  "search",
+                                                                              "value":  "",
+                                                                              "description":  "Search in name, description, address"
+                                                                          },
+                                                                          {
+                                                                              "key":  "categoryId",
+                                                                              "value":  "",
+                                                                              "description":  "Filter by category ID"
+                                                                          },
+                                                                          {
+                                                                              "key":  "lat",
+                                                                              "value":  "",
+                                                                              "description":  "Latitude for radius search"
+                                                                          },
+                                                                          {
+                                                                              "key":  "lng",
+                                                                              "value":  "",
+                                                                              "description":  "Longitude for radius search"
+                                                                          },
+                                                                          {
+                                                                              "key":  "radius",
+                                                                              "value":  "",
+                                                                              "description":  "Radius in km for lat/lng search"
+                                                                          },
+                                                                          {
+                                                                              "key":  "page",
+                                                                              "value":  "1",
+                                                                              "description":  "Page number"
+                                                                          },
+                                                                          {
+                                                                              "key":  "limit",
+                                                                              "value":  "10",
+                                                                              "description":  "Items per page (max 100)"
+                                                                          }
+                                                                      ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "GET /api/spots/:id",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/spots/{{spotId}}",
+                                                      "description":  "Get spot detail. Returns isFavorited when authenticated."
+                                                  }
+                                  },
+                                  {
+                                      "name":  "POST /api/spots",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  "{{baseUrl}}/api/spots",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     },
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"name\": \"New Skate Spot\",\n  \"description\": \"Great street spot with ledges\",\n  \"latitude\": 40.7128,\n  \"longitude\": -74.0060,\n  \"address\": \"123 Main St, NYC\",\n  \"categoryId\": 1\n}",
+                                                                   "options":  {
+                                                                                   "raw":  {
+                                                                                               "language":  "json"
+                                                                                           }
+                                                                               }
+                                                               },
+                                                      "description":  "Create new spot (auth required). Returns created spot with creator info."
+                                                  }
+                                  },
+                                  {
+                                      "name":  "PUT /api/spots/:id",
+                                      "request":  {
+                                                      "method":  "PUT",
+                                                      "url":  "{{baseUrl}}/api/spots/{{spotId}}",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     },
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"name\": \"Updated Spot Name\",\n  \"description\": \"Updated description\",\n  \"latitude\": 40.7128,\n  \"longitude\": -74.0060,\n  \"address\": \"Updated address\",\n  \"categoryId\": 1\n}",
+                                                                   "options":  {
+                                                                                   "raw":  {
+                                                                                               "language":  "json"
+                                                                                           }
+                                                                               }
+                                                               },
+                                                      "description":  "Update spot (owner or admin only)."
+                                                  }
+                                  },
+                                  {
+                                      "name":  "DELETE /api/spots/:id",
+                                      "request":  {
+                                                      "method":  "DELETE",
+                                                      "url":  "{{baseUrl}}/api/spots/{{spotId}}",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "description":  "Delete spot (owner or admin only)."
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "Favorites (Auth Required)",
+                     "item":  [
+                                  {
+                                      "name":  "GET /api/favorites",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/favorites",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "queryParams":  [
+                                                                          {
+                                                                              "key":  "page",
+                                                                              "value":  "1",
+                                                                              "description":  "Page number"
+                                                                          },
+                                                                          {
+                                                                              "key":  "limit",
+                                                                              "value":  "10",
+                                                                              "description":  "Items per page (max 100)"
+                                                                          }
+                                                                      ],
+                                                      "description":  "List user\u0027s favorited spots with pagination"
+                                                  }
+                                  },
+                                  {
+                                      "name":  "POST /api/favorites",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  "{{baseUrl}}/api/favorites",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     },
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"spotId\": 1\n}",
+                                                                   "options":  {
+                                                                                   "raw":  {
+                                                                                               "language":  "json"
+                                                                                           }
+                                                                               }
+                                                               },
+                                                      "description":  "Add spot to favorites"
+                                                  }
+                                  },
+                                  {
+                                      "name":  "DELETE /api/favorites/:spotId",
+                                      "request":  {
+                                                      "method":  "DELETE",
+                                                      "url":  "{{baseUrl}}/api/favorites/{{spotId}}",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "description":  "Remove spot from favorites"
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "Activities (Auth, Owner Only)",
+                     "item":  [
+                                  {
+                                      "name":  "GET /api/activities",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/activities",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "queryParams":  [
+                                                                          {
+                                                                              "key":  "dateFrom",
+                                                                              "value":  "2024-01-01",
+                                                                              "description":  "Filter activities from date (YYYY-MM-DD)"
+                                                                          },
+                                                                          {
+                                                                              "key":  "dateTo",
+                                                                              "value":  "2024-12-31",
+                                                                              "description":  "Filter activities to date (YYYY-MM-DD)"
+                                                                          },
+                                                                          {
+                                                                              "key":  "trick",
+                                                                              "value":  "",
+                                                                              "description":  "Filter by trick name (partial match)"
+                                                                          },
+                                                                          {
+                                                                              "key":  "page",
+                                                                              "value":  "1",
+                                                                              "description":  "Page number"
+                                                                          },
+                                                                          {
+                                                                              "key":  "limit",
+                                                                              "value":  "10",
+                                                                              "description":  "Items per page (max 100)"
+                                                                          }
+                                                                      ],
+                                                      "description":  "List user\u0027s activities with filters"
+                                                  }
+                                  },
+                                  {
+                                      "name":  "GET /api/activities/:id",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/activities/{{activityId}}",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "description":  "Get activity detail (owner only)"
+                                                  }
+                                  },
+                                  {
+                                      "name":  "POST /api/activities",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  "{{baseUrl}}/api/activities",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     },
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"date\": \"2024-01-15\",\n  \"trickName\": \"Ollie\",\n  \"categoryId\": 1,\n  \"durationMinutes\": 60,\n  \"notes\": \"First successful Ollie\",\n  \"rating\": 4,\n  \"videoUrl\": \"https://youtube.com/watch?v=xxx\"\n}",
+                                                                   "options":  {
+                                                                                   "raw":  {
+                                                                                               "language":  "json"
+                                                                                           }
+                                                                               }
+                                                               },
+                                                      "description":  "Create activity log"
+                                                  }
+                                  },
+                                  {
+                                      "name":  "PUT /api/activities/:id",
+                                      "request":  {
+                                                      "method":  "PUT",
+                                                      "url":  "{{baseUrl}}/api/activities/{{activityId}}",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     },
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"notes\": \"Updated notes\",\n  \"rating\": 5\n}",
+                                                                   "options":  {
+                                                                                   "raw":  {
+                                                                                               "language":  "json"
+                                                                                           }
+                                                                               }
+                                                               },
+                                                      "description":  "Update activity (owner only)"
+                                                  }
+                                  },
+                                  {
+                                      "name":  "DELETE /api/activities/:id",
+                                      "request":  {
+                                                      "method":  "DELETE",
+                                                      "url":  "{{baseUrl}}/api/activities/{{activityId}}",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "description":  "Delete activity (owner only)"
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "AI Recommendations (Auth)",
+                     "item":  [
+                                  {
+                                      "name":  "POST /api/recommendations/training",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "url":  "{{baseUrl}}/api/recommendations/training",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     },
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "mode":  "raw",
+                                                                   "raw":  "{\n  \"goals\": \"Learn Ollie and Kickflip consistently\",\n  \"daysPerWeek\": 3,\n  \"sessionMinutes\": 60\n}",
+                                                                   "options":  {
+                                                                                   "raw":  {
+                                                                                               "language":  "json"
+                                                                                           }
+                                                                               }
+                                                               },
+                                                      "description":  "Get personalized training plan from Google Gemini AI. Uses user\u0027s skill level and preferred tricks."
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "YouTube Tutorials (Public)",
+                     "item":  [
+                                  {
+                                      "name":  "GET /api/tutorials/search",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/tutorials/search",
+                                                      "queryParams":  [
+                                                                          {
+                                                                              "key":  "q",
+                                                                              "value":  "ollie tutorial",
+                                                                              "description":  "Search query (required)"
+                                                                          },
+                                                                          {
+                                                                              "key":  "maxResults",
+                                                                              "value":  "10",
+                                                                              "description":  "Max results (1-50, default 10)"
+                                                                          },
+                                                                          {
+                                                                              "key":  "pageToken",
+                                                                              "value":  "",
+                                                                              "description":  "Pagination token for next page"
+                                                                          }
+                                                                      ],
+                                                      "description":  "Search YouTube tutorials"
+                                                  }
+                                  },
+                                  {
+                                      "name":  "GET /api/tutorials/:videoId",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/tutorials/dQw4w9WgXcQ",
+                                                      "description":  "Get video details by YouTube video ID"
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "Conversations (Auth Required)",
+                     "item":  [
+                                  {
+                                      "name":  "GET /api/conversations",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/conversations",
+                                                      "description":  "List user\u0027s conversations",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "POST /api/conversations",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\n  \"title\": \"New conversation\"\n}",
+                                                                   "options":  {
+                                                                                   "raw":  {
+                                                                                               "language":  "json"
+                                                                                           }
+                                                                               },
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  "{{baseUrl}}/api/conversations",
+                                                      "description":  "Create a conversation",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     },
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "GET /api/conversations/:id",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/conversations/{{conversationId}}",
+                                                      "description":  "Get conversation detail and messages",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "DELETE /api/conversations/:id",
+                                      "request":  {
+                                                      "method":  "DELETE",
+                                                      "url":  "{{baseUrl}}/api/conversations/{{conversationId}}",
+                                                      "description":  "Delete a conversation",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "Favorite Tutorials (Auth Required)",
+                     "item":  [
+                                  {
+                                      "name":  "GET /api/favorite-tutorials",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/api/favorite-tutorials",
+                                                      "description":  "List user\u0027s favorite tutorials",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "POST /api/favorite-tutorials",
+                                      "request":  {
+                                                      "body":  {
+                                                                   "raw":  "{\n  \"videoId\": \"dQw4w9WgXcQ\",\n  \"title\": \"Tutorial title\",\n  \"thumbnailUrl\": \"https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg\",\n  \"channelTitle\": \"Channel\",\n  \"videoUrl\": \"https://www.youtube.com/watch?v=dQw4w9WgXcQ\",\n  \"duration\": 240\n}",
+                                                                   "options":  {
+                                                                                   "raw":  {
+                                                                                               "language":  "json"
+                                                                                           }
+                                                                               },
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "method":  "POST",
+                                                      "url":  "{{baseUrl}}/api/favorite-tutorials",
+                                                      "description":  "Save a tutorial to favorites",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     },
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  },
+                                  {
+                                      "name":  "DELETE /api/favorite-tutorials/:videoId",
+                                      "request":  {
+                                                      "method":  "DELETE",
+                                                      "url":  "{{baseUrl}}/api/favorite-tutorials/{{videoId}}",
+                                                      "description":  "Remove a tutorial from favorites",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer {{access_token}}"
+                                                                     }
+                                                                 ]
+                                                  }
+                                  }
+                              ]
+                 }
+             ]
+}

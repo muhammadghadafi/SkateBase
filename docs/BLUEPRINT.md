@@ -450,7 +450,14 @@ cd ~/Project/server && git pull && npm ci && pm2 restart nama-api
 
 Rewrite Vercel **tidak bisa** meneruskan WebSocket. Halaman Vercel juga HTTPS, jadi browser memblokir koneksi ke `ws://` atau `http://` (mixed content). Supaya socket jalan di production:
 
-1. **Beri API alamat HTTPS.** Cara gratis tanpa beli domain: pakai `IP-PUBLIK.sslip.io` sebagai `server_name` di nginx, lalu `sudo certbot --nginx -d IP-PUBLIK.sslip.io`.
+1. **Beri API alamat HTTPS.** Cara gratis tanpa beli domain: pakai `IP-PUBLIK.sslip.io` sebagai `server_name` di nginx, lalu jalankan certbot. Port 443 harus terbuka di Security Group.
+
+   ```bash
+   sudo apt install -y certbot python3-certbot-nginx
+   sudo certbot --nginx -d IP-PUBLIK.sslip.io --no-redirect
+   ```
+
+   `--no-redirect` menjaga `http://IP` tetap jalan untuk rewrite Vercel. Sertifikat diperpanjang otomatis oleh timer certbot. Kalau IP EC2 berubah (instance di-stop tanpa Elastic IP), ulangi langkah ini dengan IP baru.
 2. **Izinkan upgrade WebSocket** di blok `location /` nginx:
 
    ```nginx
@@ -459,7 +466,13 @@ Rewrite Vercel **tidak bisa** meneruskan WebSocket. Halaman Vercel juga HTTPS, j
    proxy_set_header Connection "upgrade";
    ```
 
-3. **Tambahkan domain Vercel** ke `CORS_ORIGIN` di `.env` server (dipakai juga oleh Socket.IO), lalu `pm2 restart`.
+3. **Tambahkan domain Vercel** ke `CORS_ORIGIN` di `.env` server (dipakai juga oleh Socket.IO), lalu restart.
+
+   > **Jebakan pm2.** Kalau variabel itu pernah ikut tersimpan di environment pm2, `dotenv` **tidak menimpanya**, jadi perubahan di `.env` diabaikan. Cek dengan `pm2 env 0`. Kalau nilainya masih lama, restart sambil memberi nilai baru, lalu simpan:
+   >
+   > ```bash
+   > CORS_ORIGIN=http://localhost:5173,https://app-kamu.vercel.app pm2 restart nama-api --update-env && pm2 save
+   > ```
 4. **Set env di Vercel**: `VITE_SOCKET_URL=https://IP-PUBLIK.sslip.io`, lalu redeploy.
 
 Tanpa langkah ini, semua fitur REST tetap jalan. Hanya fitur realtime (chat, online count) yang tidak konek.

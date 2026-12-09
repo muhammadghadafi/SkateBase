@@ -1,4 +1,10 @@
-const { generateError } = require('../utils/helpers');
+// Responds 400 with the collected field errors, or continues when there are none.
+function done(errors, res, next) {
+  if (errors.length > 0) {
+    return res.status(400).json({ message: 'Validation error', errors });
+  }
+  next();
+}
 
 const validateSpot = (req, res, next) => {
   const { name, latitude, longitude, categoryId, imageUrl } = req.body;
@@ -39,11 +45,7 @@ const validateSpot = (req, res, next) => {
     }
   }
 
-  if (errors.length > 0) {
-    return res.status(400).json({ message: 'Validation error', errors });
-  }
-
-  next();
+  done(errors, res, next);
 };
 
 const validateActivity = (req, res, next) => {
@@ -79,11 +81,7 @@ const validateActivity = (req, res, next) => {
     errors.push({ field: 'videoUrl', message: 'Invalid URL format' });
   }
 
-  if (errors.length > 0) {
-    return res.status(400).json({ message: 'Validation error', errors });
-  }
-
-  next();
+  done(errors, res, next);
 };
 
 const validateFavorite = (req, res, next) => {
@@ -94,11 +92,7 @@ const validateFavorite = (req, res, next) => {
     errors.push({ field: 'spotId', message: 'Valid spotId is required' });
   }
 
-  if (errors.length > 0) {
-    return res.status(400).json({ message: 'Validation error', errors });
-  }
-
-  next();
+  done(errors, res, next);
 };
 
 const validateRecommendation = (req, res, next) => {
@@ -117,11 +111,7 @@ const validateRecommendation = (req, res, next) => {
     errors.push({ field: 'sessionMinutes', message: 'Session minutes must be at least 15' });
   }
 
-  if (errors.length > 0) {
-    return res.status(400).json({ message: 'Validation error', errors });
-  }
-
-  next();
+  done(errors, res, next);
 };
 
 module.exports = {

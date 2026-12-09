@@ -1,65 +1,41 @@
-/**
- * helpers — small presentational utilities.
- */
-
-/* Category → accent color used for the skateboard deck placeholder */
-export const CATEGORY_COLORS = {
-  street: "#cbd5e1",
-  park: "#94a3b8",
-  vert: "#64748b",
-  flatground: "#e2e8f0",
-  transition: "#a8b5c4",
-};
-
-export function categoryColor(name) {
-  return CATEGORY_COLORS[(name || "").toLowerCase()] || "#94a3b8";
+/** "12 Mar 2026" */
+export function formatDate(value, options = { day: "numeric", month: "short", year: "numeric" }) {
+  if (!value) return "–";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "–" : date.toLocaleDateString(undefined, options);
 }
 
-/* Format an ISO date string to a readable short date */
-export function formatDate(value) {
-  if (!value) return "-";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+/** 754 → "12:34" */
+export function formatSeconds(total) {
+  if (!total) return null;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-/* Format duration minutes into "X min" */
-export function formatDuration(minutes) {
-  if (minutes == null) return "-";
-  return `${minutes} min`;
+export function capitalize(text = "") {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/* Backend origin without the /api suffix */
-const API_BASE = (import.meta.env.VITE_API_BASE || (import.meta.env.DEV ? "http://localhost:3000" : ""))
-  .replace(/\/api\/?$/, "")
-  .replace(/\/$/, "");
+// Backend origin (without /api) for files the server hosts, e.g. uploaded avatars.
+const SERVER_ORIGIN = (import.meta.env.VITE_API_BASE || "").replace(/\/api\/?$/, "").replace(/\/$/, "");
 
-/**
- * Resolve a stored avatar path to a browser-usable URL.
- * - Absolute HTTP(S) URLs are returned unchanged.
- * - Relative paths are resolved against the backend origin.
- * - When no backend origin is configured, relative paths use the current origin.
- */
+/** Turns a stored avatar path into a URL the browser can load. */
 export function resolveAvatarUrl(url) {
-  if (!url || typeof url !== "string") return url;
+  if (!url || typeof url !== "string") return null;
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${SERVER_ORIGIN}${url.startsWith("/") ? "" : "/"}${url}`;
+}
 
-  const trimmedUrl = url.trim();
-
-  if (/^https?:\/\//i.test(trimmedUrl)) {
-    return trimmedUrl;
-  }
-
-  if (trimmedUrl.startsWith("//")) {
-    return `${window.location.protocol}${trimmedUrl}`;
-  }
-
-  if (!API_BASE) {
-    return trimmedUrl;
-  }
-
-  return `${API_BASE}${trimmedUrl.startsWith("/") ? "" : "/"}${trimmedUrl}`;
+/** Initials for avatar fallbacks: "Alex Morgan" → "AM". */
+export function initials(name = "") {
+  return (
+    name
+      .split(/[\s._-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0].toUpperCase())
+      .join("") || "S"
+  );
 }

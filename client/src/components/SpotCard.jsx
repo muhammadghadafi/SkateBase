@@ -1,179 +1,83 @@
-import { useState } from "react";
 import { Link } from "react-router";
-import api from "@/lib/api";
-import authStore from "@/store/authStore";
-import { toast } from "@/lib/toast";
+import { motion } from "motion/react";
+import useAuthStore from "@/store/authStore";
+import useFavoriteStore from "@/store/favoriteStore";
+import { capitalize } from "@/lib/helpers";
+import { EASE, trackSpotlight } from "@/lib/motion";
 import Icon from "./Icon";
-import SpotPlaceholder from "./SpotPlaceholder";
-import { spotImageFor } from "@/lib/spotImages";
+import SpotImage from "./SpotImage";
+import FavoriteButton from "./FavoriteButton";
 
-/**
- * SpotCard — presentational card for a skate spot with favorite toggle.
- */
-export default function SpotCard({ spot, onFavoriteChange }) {
-  const [toggling, setToggling] = useState(false);
-  const [imgFailed, setImgFailed] = useState(false);
+export default function SpotCard({ spot, index = 0 }) {
+  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
+  const saved = useFavoriteStore((s) => s.isSpotSaved(spot));
+  const pending = useFavoriteStore((s) => Boolean(s.pending[`spot:${spot.id}`]));
+  const toggleSpot = useFavoriteStore((s) => s.toggleSpot);
 
-  const isAuthenticated = authStore.isAuthenticated();
-  const isFavorited = Boolean(spot.isFavorited);
-  const localImage = spotImageFor(spot.name);
-  const hasImage = Boolean(localImage || spot.imageUrl) && !imgFailed;
-
-  async function toggleFavorite() {
-    if (!authStore.isAuthenticated()) {
-      toast({ text: "Please log in to save favorites.", type: "info" });
-      return;
-    }
-
-    setToggling(true);
-
-    try {
-      if (isFavorited) {
-        await api.delete(`/favorites/${spot.id}`);
-        toast({ text: "Spot removed from favorites.", type: "success" });
-      } else {
-        await api.post("/favorites", { spotId: spot.id });
-        toast({ text: "Spot saved successfully!", type: "success" });
-      }
-
-      if (onFavoriteChange) onFavoriteChange();
-    } catch (error) {
-      toast({
-        text:
-          error.response?.data?.message ||
-          "Failed to update spot favorite. Please try again.",
-        type: "error",
-      });
-    } finally {
-      setToggling(false);
-    }
-  }
+  // Lists without a count (e.g. favorites) skip the badge.
+  const hasCount = typeof spot.favoriteCount === "number";
+  // The server count doesn't know about toggles made on this page.
+  const saves = Math.max(0, (spot.favoriteCount || 0) + Number(saved) - Number(Boolean(spot.isFavorited)));
 
   return (
-    <Link to={`/spots/${spot.id}`} className="group block cursor-pointer">
-      <article className="relative h-full overflow-hidden rounded-2xl border border-slate-700/60 bg-[#10191f] transition-all duration-300 hover:-translate-y-2 hover:border-slate-400/60 hover:shadow-xl hover:shadow-black/40">
-        {/* Spot image */}
-        <div className="relative h-48 overflow-hidden">
-          {hasImage ? (
-            <img
-              src={localImage || spot.imageUrl}
-              alt={spot.name}
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-            />
-          ) : (
-            <SpotPlaceholder
-              categoryName={spot.Category?.name}
-              className="absolute inset-0 h-full w-full"
-            />
+    <motion.div
+      initial={{ opacity: 0, y: 40 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-5% 0px" }}
+      transition={{ duration: 0.7, ease: EASE, delay: (index % 3) * 0.1 }}
+    >
+      <Link
+        to={`/spots/${spot.id}`}
+        onMouseMove={trackSpotlight}
+        className="spotlight group block overflow-hidden rounded-2xl border border-line bg-panel transition-[border-color,transform] duration-300 hover:-translate-y-1.5 hover:border-line-strong"
+      >
+        <div className="relative aspect-[4/3] overflow-hidden">
+          <SpotImage spot={spot} className="transition-transform duration-[900ms] ease-out group-hover:scale-110" />
+          <div className="absolute inset-0 bg-gradient-to-t from-panel via-transparent to-ink/30" />
+
+          {spot.Category?.name && (
+            <span className="absolute top-3 left-3 rounded-full border border-white/10 bg-ink/60 px-3 py-1 text-[11px] font-semibold tracking-wider text-fg uppercase backdrop-blur-md">
+              {capitalize(spot.Category.name)}
+            </span>
           )}
 
-          <div className="absolute inset-0 bg-gradient-to-t from-[#10191f]/95 via-transparent to-transparent" />
-
-          {/* Category badge */}
-          <div className="absolute left-3 top-3">
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#101820]/80 px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-slate-100 backdrop-blur-sm">
-              <span className="h-2 w-2 rounded-full bg-slate-300" />
-              {spot.Category?.name || "Spot"}
-            </span>
-          </div>
-
-          {/* Favorite button */}
           {isAuthenticated && (
-            <div className="absolute right-3 top-3">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  toggleFavorite();
-                }}
-                disabled={toggling}
-                className={`flex items-center justify-center rounded-lg border p-2 transition-all duration-200 ${toggling
-                    ? "border-white/10 bg-[#101820]/80 text-slate-300"
-                    : isFavorited
-                      ? "border-slate-300/30 bg-slate-200 text-[#101820] shadow-lg"
-                      : "border-white/15 bg-black/40 text-white hover:border-slate-300/40 hover:bg-slate-200 hover:text-[#101820]"
-                  }`}
-                aria-label={
-                  isFavorited ? "Remove from favorites" : "Add to favorites"
-                }
-              >
-                {toggling ? (
-                  <svg
-                    className="h-4 w-4 animate-spin text-current"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 2 5.373 2 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    />
-                  </svg>
-                ) : (
-                  <Icon
-                    name="heart"
-                    className={`h-5 w-5 ${isFavorited ? "fill-current" : ""}`}
-                  />
-                )}
-              </button>
-            </div>
+            <FavoriteButton
+              saved={saved}
+              pending={pending}
+              onToggle={() => toggleSpot(spot)}
+              className="absolute top-3 right-3 z-10"
+            />
           )}
+
+          {/* Arrow that pops in on hover */}
+          <span className="absolute right-4 bottom-4 flex size-11 translate-y-3 scale-75 items-center justify-center rounded-full bg-accent text-ink opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100">
+            <Icon name="arrowUpRight" className="size-5" />
+          </span>
         </div>
 
-        {/* Spot information */}
         <div className="p-5">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <h3 className="line-clamp-1 font-display text-xl font-bold text-slate-100 transition-colors group-hover:text-slate-300">
-              {spot.name}
-            </h3>
-
-            <span
-              className={`shrink-0 rounded border px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${isFavorited
-                  ? "border-slate-400/50 bg-slate-300/10 text-slate-200"
-                  : "border-slate-700/60 text-slate-400"
-                }`}
-            >
-              {isFavorited
-                ? "Saved"
-                : spot.favoriteCount > 0
-                  ? spot.favoriteCount
-                  : "–"}
-            </span>
-          </div>
-
-          <p className="mb-4 line-clamp-2 text-sm text-slate-400">
-            {spot.description || "No description available."}
-          </p>
-
-          {/* Location and creator */}
-          <div className="flex items-center gap-4 border-t border-slate-700/50 pt-3 text-xs text-slate-500">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Icon name="mapPin" className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{spot.address || "–"}</span>
-            </span>
-
-            <span className="flex shrink-0 items-center gap-1.5">
-              <Icon name="user" className="h-3.5 w-3.5" />
-              by{" "}
-              <span className="font-medium text-slate-200">
-                {spot.creator?.username || "–"}
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="line-clamp-1 text-lg font-bold tracking-tight">{spot.name}</h3>
+            {hasCount && (
+              <span className="mt-1 flex shrink-0 items-center gap-1 text-xs text-mute">
+                <Icon name="heart" className={`size-3.5 ${saves > 0 ? "text-accent" : ""}`} filled={saves > 0} />
+                {saves}
               </span>
+            )}
+          </div>
+          <p className="mt-1.5 line-clamp-2 min-h-10 text-sm leading-relaxed text-dim">
+            {spot.description || "No description yet."}
+          </p>
+          <div className="mt-4 flex items-center justify-between gap-4 border-t border-line pt-4 text-xs text-mute">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Icon name="mapPin" className="size-3.5" />
+              <span className="truncate">{spot.address || "Unknown location"}</span>
             </span>
+            {spot.creator?.username && <span className="shrink-0">@{spot.creator.username}</span>}
           </div>
         </div>
-      </article>
-    </Link>
+      </Link>
+    </motion.div>
   );
 }

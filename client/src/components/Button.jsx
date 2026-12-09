@@ -1,61 +1,64 @@
+import { Link } from "react-router";
+
+const VARIANTS = {
+  primary: "bg-accent text-ink hover:bg-accent-hover hover:shadow-[0_0_32px_rgb(200_245_58/0.35)]",
+  light: "bg-fg text-ink hover:bg-white",
+  outline: "border border-line-strong text-fg hover:border-fg/60 hover:bg-white/5",
+  ghost: "text-dim hover:bg-white/5 hover:text-fg",
+  danger: "border border-danger/40 text-danger hover:bg-danger/10",
+};
+
+const SIZES = {
+  sm: "h-9 px-3.5 text-xs gap-1.5",
+  md: "h-11 px-5 text-sm gap-2",
+  lg: "h-13 px-7 text-base gap-2.5",
+  icon: "size-10",
+};
+
+export function Spinner({ className = "size-4" }) {
+  return <span className={`inline-block animate-spin rounded-full border-2 border-current border-r-transparent ${className}`} />;
+}
+
+/**
+ * Button. Pass `to` to render a router link, or `href` for an external link.
+ */
 export default function Button({
+  variant = "primary",
+  size = "md",
+  loading = false,
+  className = "",
+  to,
+  href,
   children,
   type = "button",
-  disabled = false,
-  loading = false,
-  variant = "primary",
-  className = "",
+  disabled,
   ...props
 }) {
-  const variants = {
-    primary:
-      "bg-slate-200 text-[#17232e] hover:bg-white focus:ring-slate-400",
-    secondary:
-      "border border-slate-700 text-slate-300 hover:bg-slate-700/50 focus:ring-slate-500",
-    outline:
-      "border border-slate-500 text-slate-300 hover:bg-slate-400/10 hover:text-white focus:ring-slate-400",
-    ghost:
-      "text-slate-400 hover:text-white hover:bg-slate-700/50 focus:ring-slate-500",
-    danger:
-      "border border-red-900/50 text-red-400 hover:bg-red-900/20 hover:text-red-300 focus:ring-red-500/30",
-  };
-
-  return (
-    <button
-      type={type}
-      disabled={disabled || loading}
-      className={`
-        inline-flex items-center justify-center gap-2
-        rounded-xl px-5 py-2.5 text-sm font-medium transition-all duration-200
-        disabled:opacity-50 disabled:cursor-not-allowed
-        ${variants[variant]}
-        ${className}
-      `.trim()}
-      {...props}
-    >
-      {loading && (
-        <svg
-          className="animate-spin h-4 w-4"
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-        >
-          <circle
-            className="opacity-25"
-            cx="12"
-            cy="12"
-            r="10"
-            stroke="currentColor"
-            strokeWidth="4"
-          />
-          <path
-            className="opacity-75"
-            fill="currentColor"
-            d="M4 12a8 8 0 018-8V0C5.373 0 2 5.373 2 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-          />
-        </svg>
-      )}
+  const classes = `inline-flex shrink-0 items-center justify-center rounded-full font-semibold tracking-tight transition-all duration-200 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
+  const content = (
+    <>
+      {loading && <Spinner />}
       {children}
+    </>
+  );
+
+  if (to) {
+    return (
+      <Link to={to} className={classes} {...props}>
+        {content}
+      </Link>
+    );
+  }
+  if (href) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={classes} {...props}>
+        {content}
+      </a>
+    );
+  }
+  return (
+    <button type={type} disabled={disabled || loading} className={classes} {...props}>
+      {content}
     </button>
   );
 }

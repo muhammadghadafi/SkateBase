@@ -1,11 +1,11 @@
-const { OAuth2Client } = require('google-auth-library');
 const { User } = require('../models');
+const googleClient = require('../config/googleOAuth');
 const { signToken } = require('../utils/jwt');
 const { compare } = require('../utils/bcrypt');
 const { generateError } = require('../utils/helpers');
 const { saveAvatar, deleteManagedAvatar } = require('../middlewares/upload');
 
-const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const SKILL_LEVELS = ['beginner', 'intermediate', 'advanced'];
 
 function buildUserResponse(user) {
   return {
@@ -22,6 +22,24 @@ function buildUserResponse(user) {
   };
 }
 
+// Token + public user payload returned by every login flow.
+function authPayload(user) {
+  return {
+    access_token: signToken({ id: user.id, email: user.email, role: user.role }),
+    user: buildUserResponse(user)
+  };
+}
+
+// Derives a unique username from the email's local part (alex, alex1, alex2…).
+async function uniqueUsername(email) {
+  const base = email.split('@')[0];
+  let username = base;
+  for (let counter = 1; await User.findOne({ where: { username } }); counter++) {
+    username = `${base}${counter}`;
+  }
+  return username;
+}
+
 class AuthController {
   static async register(req, res, next) {
     try {
@@ -34,38 +52,22 @@ class AuthController {
         throw generateError('BadRequest', 'Password must be at least 5 characters');
       }
 
-      const existing = await User.findOne({ where: { email: email.trim() } });
-      if (existing) {
+      const cleanEmail = email.trim();
+      if (await User.findOne({ where: { email: cleanEmail } })) {
         throw generateError('BadRequest', 'Email already registered');
       }
 
-      const baseUsername = email.trim().split('@')[0];
-      let username = baseUsername;
-      let counter = 1;
-      while (await User.findOne({ where: { username } })) {
-        username = `${baseUsername}${counter}`;
-        counter++;
-      }
-
-      // Password is hashed by the User.beforeCreate hook (bcrypt).
+      // Password is hashed by the User.beforeCreate hook.
       const user = await User.create({
-        email: email.trim(),
-        username,
+        email: cleanEmail,
+        username: await uniqueUsername(cleanEmail),
+        displayName: fullName?.trim() || null,
         password,
         role: 'user',
         skillLevel: 'beginner'
       });
 
-      const access_token = signToken({
-        id: user.id,
-        email: user.email,
-        role: user.role
-      });
-
-      res.status(201).json({
-        access_token,
-        user: buildUserResponse(user)
-      });
+      res.status(201).json(authPayload(user));
     } catch (err) {
       next(err);
     }
@@ -85,16 +87,7 @@ class AuthController {
         throw generateError('Unauthorized', 'Invalid email or password');
       }
 
-      const access_token = signToken({
-        id: user.id,
-        email: user.email,
-        role: user.role
-      });
-
-      res.status(200).json({
-        access_token,
-        user: buildUserResponse(user)
-      });
+      res.status(200).json(authPayload(user));
     } catch (err) {
       next(err);
     }
@@ -108,42 +101,26 @@ class AuthController {
         throw generateError('BadRequest', 'ID token is required');
       }
 
-      const ticket = await client.verifyIdToken({
+      const ticket = await googleClient.verifyIdToken({
         idToken,
         audience: process.env.GOOGLE_CLIENT_ID
       });
-
-      const payload = ticket.getPayload();
-      const { sub: googleId, email, picture } = payload;
+      const { sub: googleId, email, picture } = ticket.getPayload();
 
       let user = await User.findOne({ where: { googleId } });
 
       if (!user) {
-        const existingByEmail = email
-          ? await User.findOne({ where: { email } })
-          : null;
-
-        if (existingByEmail) {
-          // NO-LINK policy: never auto-link a Google identity to an existing
-          // email/password account. Require an explicit, verified link flow.
+        // Never auto-link a Google identity to an existing password account.
+        if (email && (await User.findOne({ where: { email } }))) {
           throw generateError(
             'BadRequest',
             'This email is already registered. Please sign in with your password.'
           );
         }
 
-        const baseUsername = email.split('@')[0];
-        let username = baseUsername;
-        let counter = 1;
-
-        while (await User.findOne({ where: { username } })) {
-          username = `${baseUsername}${counter}`;
-          counter++;
-        }
-
         user = await User.create({
           email,
-          username,
+          username: await uniqueUsername(email),
           googleId,
           avatarUrl: picture,
           role: 'user',
@@ -151,16 +128,7 @@ class AuthController {
         });
       }
 
-      const token = signToken({
-        id: user.id,
-        email: user.email,
-        role: user.role
-      });
-
-      res.status(200).json({
-        access_token: token,
-        user: buildUserResponse(user)
-      });
+      res.status(200).json(authPayload(user));
     } catch (err) {
       if (
         err.message?.includes('invalid') ||
@@ -190,19 +158,17 @@ class AuthController {
       }
 
       if (skillLevel !== undefined) {
-        const allowedLevels = ['beginner', 'intermediate', 'advanced'];
-        if (!allowedLevels.includes(skillLevel)) {
+        if (!SKILL_LEVELS.includes(skillLevel)) {
           throw generateError('BadRequest', 'Invalid skill level');
         }
         user.skillLevel = skillLevel;
       }
 
       if (preferredTricks !== undefined) {
-        if (
-          preferredTricks !== null &&
-          (!Array.isArray(preferredTricks) ||
-            preferredTricks.some((t) => typeof t !== 'string'))
-        ) {
+        const isValid =
+          preferredTricks === null ||
+          (Array.isArray(preferredTricks) && preferredTricks.every((t) => typeof t === 'string'));
+        if (!isValid) {
           throw generateError('BadRequest', 'Preferred tricks must be an array of strings');
         }
         user.preferredTricks = preferredTricks;
@@ -211,10 +177,7 @@ class AuthController {
       if (avatarUrl !== undefined) {
         if (avatarUrl === null || avatarUrl === '') {
           user.avatarUrl = null;
-        } else if (
-          typeof avatarUrl !== 'string' ||
-          !/^https:\/\/.+/.test(avatarUrl)
-        ) {
+        } else if (typeof avatarUrl !== 'string' || !/^https:\/\/.+/.test(avatarUrl)) {
           throw generateError('BadRequest', 'Invalid avatar URL. Must be a valid HTTPS URL.');
         } else {
           user.avatarUrl = avatarUrl;
@@ -248,9 +211,7 @@ class AuthController {
 
       res.status(200).json({ user: buildUserResponse(user) });
     } catch (err) {
-      if (saved) {
-        deleteManagedAvatar(saved.url);
-      }
+      if (saved) deleteManagedAvatar(saved.url);
       next(err);
     }
   }

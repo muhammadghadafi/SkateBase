@@ -1,76 +1,47 @@
 const { verifyToken } = require('../utils/jwt');
 const { User } = require('../models');
 
+function readToken(req) {
+  const header = req.headers.authorization;
+  return header?.startsWith('Bearer ') ? header.split(' ')[1] : null;
+}
+
+function findUser(token) {
+  const { id } = verifyToken(token);
+  return User.findByPk(id, { attributes: { exclude: ['password'] } });
+}
+
+function setLoginInfo(req, user) {
+  req.loginInfo = { userId: user.id, email: user.email, role: user.role };
+}
+
 const authentication = async (req, res, next) => {
   try {
-    const { authorization } = req.headers;
+    const token = readToken(req);
+    if (!token) throw { name: 'Unauthorized', message: 'Please login first' };
 
-    if (!authorization || !authorization.startsWith('Bearer ')) {
-      throw { name: 'Unauthorized', message: 'Please login first' };
-    }
+    const user = await findUser(token);
+    if (!user) throw { name: 'Unauthorized', message: 'User not found' };
 
-    const access_token = authorization.split(' ')[1];
-
-    if (!access_token) {
-      throw { name: 'Unauthorized', message: 'Please login first' };
-    }
-
-    const payload = verifyToken(access_token);
-
-    const user = await User.findByPk(payload.id, {
-      attributes: { exclude: ['password'] }
-    });
-
-    if (!user) {
-      throw { name: 'Unauthorized', message: 'User not found' };
-    }
-
-    req.loginInfo = {
-      userId: user.id,
-      email: user.email,
-      role: user.role
-    };
-
+    setLoginInfo(req, user);
     next();
   } catch (err) {
     next(err);
   }
 };
 
+// Like authentication, but anonymous requests (or bad tokens) pass through.
 const optionalAuthentication = async (req, res, next) => {
-  try {
-    const { authorization } = req.headers;
-
-    if (!authorization || !authorization.startsWith('Bearer ')) {
-      return next();
+  const token = readToken(req);
+  if (token) {
+    try {
+      const user = await findUser(token);
+      if (user) setLoginInfo(req, user);
+    } catch {
+      // Invalid token: treat the request as anonymous.
     }
-
-    const access_token = authorization.split(' ')[1];
-
-    if (!access_token) {
-      return next();
-    }
-
-    const payload = verifyToken(access_token);
-
-    const user = await User.findByPk(payload.id, {
-      attributes: { exclude: ['password'] }
-    });
-
-    if (!user) {
-      return next();
-    }
-
-    req.loginInfo = {
-      userId: user.id,
-      email: user.email,
-      role: user.role
-    };
-
-    next();
-  } catch (err) {
-    next();
   }
+  next();
 };
 
 module.exports = { authentication, optionalAuthentication };

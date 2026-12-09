@@ -16,16 +16,17 @@ class TutorialController {
 
       res.status(200).json(results);
     } catch (err) {
-    if (err.response?.status === 403) {
-      return next({ name: 'Forbidden', message: 'YouTube API quota exceeded or invalid key' });
-    }
-    if (err.response?.status === 429) {
-      return next({ name: 'TooManyRequests', message: 'YouTube API rate limit exceeded. Please try again later.' });
-    }
-    if (err.response?.status === 400) {
-      return next({ name: 'BadRequest', message: 'Invalid YouTube API request' });
-    }
-    next(err);
+      const status = err.response?.status;
+      if (status === 403) {
+        return next({ name: 'Forbidden', message: 'YouTube API quota exceeded or invalid key' });
+      }
+      if (status === 429) {
+        return next({ name: 'TooManyRequests', message: 'YouTube API rate limit exceeded. Please try again later.' });
+      }
+      if (status === 400) {
+        return next({ name: 'BadRequest', message: 'Invalid YouTube API request' });
+      }
+      next(err);
     }
   }
 

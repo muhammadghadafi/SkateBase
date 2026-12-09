@@ -1,305 +1,222 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
-import api from "@/lib/api";
-import authStore from "@/store/authStore";
+import { Link } from "react-router";
+import api, { errorMessage } from "@/lib/api";
+import useAsync from "@/hooks/useAsync";
+import useAuthStore from "@/store/authStore";
+import useFavoriteStore from "@/store/favoriteStore";
 import { toast } from "@/lib/toast";
-import { resolveAvatarUrl } from "@/lib/helpers";
-import Icon from "@/components/Icon";
+import { capitalize, formatDate } from "@/lib/helpers";
+import { trackSpotlight } from "@/lib/motion";
+import Avatar from "@/components/Avatar";
 import Button from "@/components/Button";
+import Field from "@/components/Field";
+import Icon from "@/components/Icon";
+import { Card, ErrorState, Page } from "@/components/Page";
+import { CountUp, Reveal, SplitText } from "@/components/Motion";
+import { motion } from "motion/react";
 
-const LEVEL_LABEL = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" };
-const LEVEL_OPTIONS = ["beginner", "intermediate", "advanced"];
-
-function withCacheBust(url) {
-  if (!url) return url;
-  const sep = url.includes("?") ? "&" : "?";
-  return `${url}${sep}t=${Date.now()}`;
-}
-
-function avatarSrc(url) {
-  return withCacheBust(resolveAvatarUrl(url));
-}
+const LEVELS = ["beginner", "intermediate", "advanced"];
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_SIZE = 2 * 1024 * 1024;
 
 export default function Profile() {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const setStoredUser = useAuthStore((s) => s.setUser);
+  const savedSpots = useFavoriteStore((s) => s.spots.length);
+  const savedVideos = useFavoriteStore((s) => s.videos.length);
   const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [form, setForm] = useState({ displayName: "", skillLevel: "beginner", preferredTricks: "" });
-  const [selectedAvatarFile, setSelectedAvatarFile] = useState(null);
-  const [previewAvatarUrl, setPreviewAvatarUrl] = useState("");
-  const [avatarFailed, setAvatarFailed] = useState(false);
-  const fileInputRef = useRef(null);
-  const navigate = useNavigate();
 
-  function handleLogout() {
-    authStore.clear();
-    toast({ text: "Logged out.", type: "success" });
-    navigate("/");
-  }
+  const { data: user, loading, error, reload, setData } = useAsync(
+    () => api.get("/auth/me").then((r) => r.data.user),
+    [],
+    "Failed to load your profile.",
+  );
 
-  useEffect(() => {
-    (async () => {
-      try {
-        setLoading(true);
-        const { data } = await api.get("/auth/me");
-        setUser(data.user || null);
-        setAvatarFailed(false);
-      } catch (err) {
-        toast({ text: err.response?.data?.message || "Failed to load profile.", type: "error" });
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
-
-  function openEdit() {
-    setForm({
-      displayName: user?.displayName || "",
-      skillLevel: user?.skillLevel || "beginner",
-      preferredTricks: Array.isArray(user?.preferredTricks) ? user.preferredTricks.join(", ") : "",
-    });
-    setSelectedAvatarFile(null);
-    setPreviewAvatarUrl("");
-    setEditing(true);
-  }
-
-  function handlePhotoSelect(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      toast({ text: "Only JPG, PNG, and WebP images are allowed.", type: "error" });
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      toast({ text: "File too large. Maximum size is 2 MB.", type: "error" });
-      return;
-    }
-    if (previewAvatarUrl) URL.revokeObjectURL(previewAvatarUrl);
-    setSelectedAvatarFile(file);
-    setPreviewAvatarUrl(URL.createObjectURL(file));
-  }
-
-  function clearPhoto() {
-    if (previewAvatarUrl) URL.revokeObjectURL(previewAvatarUrl);
-    setSelectedAvatarFile(null);
-    setPreviewAvatarUrl("");
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  }
-
-  function closeModal() {
-    if (previewAvatarUrl) URL.revokeObjectURL(previewAvatarUrl);
-    setSelectedAvatarFile(null);
-    setPreviewAvatarUrl("");
-    if (fileInputRef.current) fileInputRef.current.value = "";
+  function onSaved(updated) {
+    setData(updated);
+    setStoredUser({ ...useAuthStore.getState().user, ...updated });
     setEditing(false);
   }
 
-  async function handleSave(e) {
+  if (loading) {
+    return (
+      <Page width="max-w-4xl">
+        <div className="h-72 animate-pulse rounded-2xl bg-panel" />
+      </Page>
+    );
+  }
+  if (error) {
+    return (
+      <Page width="max-w-4xl">
+        <ErrorState message={error} onRetry={reload} />
+      </Page>
+    );
+  }
+
+  const name = user.displayName || user.username;
+  const tricks = Array.isArray(user.preferredTricks) ? user.preferredTricks : [];
+
+  return (
+    <Page width="max-w-4xl">
+      <Card className="overflow-hidden">
+        <div className="relative h-36 overflow-hidden bg-accent sm:h-48">
+          <motion.img
+            src="/images/spots/malioboro.jpg"
+            alt=""
+            initial={{ scale: 1.3 }}
+            animate={{ scale: 1.05 }}
+            transition={{ duration: 2, ease: [0.2, 0.75, 0.2, 1] }}
+            className="h-full w-full object-cover opacity-70 mix-blend-luminosity grayscale"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-panel to-transparent" />
+        </div>
+        <div className="px-6 pb-8 sm:px-10">
+          <div className="-mt-14 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <motion.div initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 18, delay: 0.2 }}>
+              <Avatar src={user.avatarUrl} name={name} className="relative size-28 text-3xl ring-4 !ring-panel" />
+            </motion.div>
+            {!editing && (
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                <Icon name="edit" className="size-4" /> Edit profile
+              </Button>
+            )}
+          </div>
+          <SplitText lines={[name]} delay={0.3} className="mt-5 font-display text-6xl" />
+          <p className="mt-1 text-dim">
+            @{user.username} · {user.email}
+          </p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <span className="rounded-full bg-accent/15 px-3 py-1 text-xs font-bold tracking-wider text-accent uppercase">
+              {capitalize(user.skillLevel)}
+            </span>
+            {tricks.map((t) => (
+              <span key={t} className="rounded-full border border-line px-3 py-1 text-xs text-dim">
+                {t}
+              </span>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      {editing ? (
+        <EditProfile user={user} onCancel={() => setEditing(false)} onSaved={onSaved} />
+      ) : (
+        <Reveal delay={0.3} className="mt-6 grid gap-4 sm:grid-cols-3">
+          {[
+            { label: "Saved spots", value: savedSpots, to: "/favorites" },
+            { label: "Saved tutorials", value: savedVideos, to: "/favorites" },
+            { label: "Member since", value: formatDate(user.createdAt, { month: "short", year: "numeric" }) },
+          ].map((stat) => {
+            const body = (
+              <>
+                <p className="eyebrow">{stat.label}</p>
+                <p className="mt-3 font-display text-5xl">{typeof stat.value === "number" ? <CountUp value={stat.value} /> : stat.value}</p>
+              </>
+            );
+            return stat.to ? (
+              <Link key={stat.label} to={stat.to} onMouseMove={trackSpotlight} className="spotlight rounded-2xl border border-line bg-panel p-6 transition-all duration-300 hover:-translate-y-1 hover:border-line-strong">
+                {body}
+              </Link>
+            ) : (
+              <Card key={stat.label} className="p-6">
+                {body}
+              </Card>
+            );
+          })}
+        </Reveal>
+      )}
+    </Page>
+  );
+}
+
+function EditProfile({ user, onCancel, onSaved }) {
+  const [form, setForm] = useState({
+    displayName: user.displayName || user.username || "",
+    skillLevel: user.skillLevel || "beginner",
+    preferredTricks: (user.preferredTricks || []).join(", "),
+  });
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const fileRef = useRef(null);
+
+  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
+
+  const bind = (field) => ({ value: form[field], onChange: (e) => setForm((f) => ({ ...f, [field]: e.target.value })) });
+
+  function pickPhoto(e) {
+    const picked = e.target.files?.[0];
+    e.target.value = "";
+    if (!picked) return;
+    if (!IMAGE_TYPES.includes(picked.type)) return toast({ text: "Use a JPG, PNG, or WebP image.", type: "error" });
+    if (picked.size > MAX_SIZE) return toast({ text: "Image must be 2 MB or smaller.", type: "error" });
+    setFile(picked);
+    setPreview(URL.createObjectURL(picked));
+  }
+
+  async function handleSubmit(e) {
     e.preventDefault();
-    if (saving || uploading) return;
     setSaving(true);
     try {
-      let updatedUser = user;
-      if (selectedAvatarFile) {
-        setUploading(true);
-        const formData = new FormData();
-        formData.append("avatar", selectedAvatarFile);
-        const { data: uploaded } = await api.post("/auth/profile/avatar", formData, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-        updatedUser = uploaded.user;
-        setUploading(false);
+      if (file) {
+        const body = new FormData();
+        body.append("avatar", file);
+        await api.post("/auth/profile/avatar", body);
       }
-      const payload = {
-        displayName: form.displayName,
+      const { data } = await api.put("/auth/profile", {
+        displayName: form.displayName.trim(),
         skillLevel: form.skillLevel,
-        preferredTricks: form.preferredTricks
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean),
-      };
-      const { data } = await api.put("/auth/profile", payload);
-      const finalUser = data.user || updatedUser;
-      setUser(finalUser);
-      setAvatarFailed(false);
-      authStore.setUser(finalUser);
-      closeModal();
+        preferredTricks: form.preferredTricks.split(",").map((t) => t.trim()).filter(Boolean),
+      });
       toast({ text: "Profile updated.", type: "success" });
+      onSaved(data.user);
     } catch (err) {
-      toast({ text: err.response?.data?.message || "Failed to update profile.", type: "error" });
-    } finally {
-      setUploading(false);
+      toast({ text: errorMessage(err, "Couldn't update your profile."), type: "error" });
       setSaving(false);
     }
   }
 
-  if (loading) return (
-    <div className="min-h-screen bg-skate-bg flex items-center justify-center"><div className="h-40 w-40 rounded-2xl border border-skate-border bg-skate-surface-2 animate-pulse" /></div>
-  );
-
-  const displayName = user?.displayName || user?.username || "–";
-  const memberSince = user?.createdAt
-    ? new Date(user.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long" })
-    : null;
-
   return (
-    <div className="min-h-screen bg-skate-bg px-6 py-8">
-      <div className="mx-auto max-w-2xl">
-        <div className="mb-8 flex items-center gap-2">
-          <Button variant="outline" onClick={() => navigate("/")}>
-            <Icon name="chevronLeft" className="w-4 h-4" /> Back
+    <form onSubmit={handleSubmit} className="mt-6">
+      <Card className="space-y-6 p-6 sm:p-8">
+        <h2 className="font-display text-3xl">Edit profile</h2>
+
+        <div className="flex items-center gap-5">
+          <Avatar src={preview || user.avatarUrl} name={form.displayName} className="size-20 text-xl" />
+          <div className="flex flex-col items-start gap-1.5">
+            <input ref={fileRef} type="file" accept={IMAGE_TYPES.join(",")} onChange={pickPhoto} className="hidden" />
+            <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+              <Icon name="camera" className="size-4" /> {file ? "Change photo" : "Upload photo"}
+            </Button>
+            <p className="text-xs text-mute">{file ? file.name : "JPG, PNG or WebP, up to 2 MB."}</p>
+          </div>
+        </div>
+
+        <div className="grid gap-6 sm:grid-cols-2">
+          <Field label="Display name" required {...bind("displayName")} />
+          <Field as="select" label="Skill level" {...bind("skillLevel")}>
+            {LEVELS.map((level) => (
+              <option key={level} value={level}>
+                {capitalize(level)}
+              </option>
+            ))}
+          </Field>
+        </div>
+        <Field
+          label="Favorite tricks"
+          placeholder="ollie, kickflip, 50-50"
+          hint="Separate with commas. Your AI coach uses these to tailor advice."
+          {...bind("preferredTricks")}
+        />
+
+        <div className="flex justify-end gap-3 border-t border-line pt-6">
+          <Button variant="ghost" onClick={onCancel} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={saving}>
+            Save changes
           </Button>
         </div>
-        <h1 className="font-display text-3xl font-bold text-text mb-2">Profile</h1>
-        <p className="text-text-muted text-sm mb-10">Your SkateBase account.</p>
-
-        <div className="rounded-2xl border border-skate-border bg-skate-surface p-6 sm:p-8 shadow-lg">
-          <div className="flex flex-col sm:flex-row gap-6 items-start sm:items-center mb-8">
-            <div className="relative">
-              {user?.avatarUrl && !avatarFailed ? (
-                <img
-                  src={avatarSrc(user.avatarUrl)}
-                  alt="Avatar"
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarFailed(true)}
-                  className="w-24 h-24 rounded-full border border-skate-border avatar-img"
-                />
-              ) : (
-                <div className="w-24 h-24 rounded-full border border-skate-border bg-skate-surface-2 flex items-center justify-center">
-                  <Icon name="user" className="w-10 h-10 text-text-muted" />
-                </div>
-              )}
-            </div>
-            <div className="flex-1">
-              <h2 className="font-display text-2xl font-bold text-text">{displayName}</h2>
-              <p className="text-text-secondary">{user?.email || "–"}</p>
-            </div>
-            <Button variant="outline" onClick={openEdit}>Edit Profile</Button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div className="rounded-xl border border-skate-border bg-skate-surface-2 p-5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">Skill level</p>
-              <p className="text-text font-medium">{LEVEL_LABEL[user?.skillLevel] || user?.skillLevel || "–"}</p>
-            </div>
-            <div className="rounded-xl border border-skate-border bg-skate-surface-2 p-5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">Favorite tricks</p>
-              <p className="text-text font-medium">
-                {Array.isArray(user?.preferredTricks) && user.preferredTricks.length > 0
-                  ? user.preferredTricks.join(", ")
-                  : "–"}
-              </p>
-            </div>
-            {memberSince && (
-              <div className="rounded-xl border border-skate-border bg-skate-surface-2 p-5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-2">Member since</p>
-                <p className="text-text font-medium">{memberSince}</p>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-8">
-            <Button onClick={handleLogout} className="w-full">
-              <Icon name="logOut" className="w-4 h-4 mr-2" /> Logout
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
-          <div className="w-full max-w-lg rounded-2xl border border-skate-border bg-skate-surface p-6 sm:p-8 shadow-lg">
-            <h3 className="font-display text-xl font-bold text-text mb-6">Edit Profile</h3>
-            <form onSubmit={handleSave} className="flex flex-col gap-4">
-              <div>
-                <label htmlFor="displayName" className="block text-xs font-medium text-text-secondary mb-1.5">Display Name</label>
-                <input
-                  id="displayName"
-                  type="text"
-                  value={form.displayName}
-                  onChange={(e) => setForm({ ...form, displayName: e.target.value })}
-                  placeholder="Your public name"
-                  className="w-full rounded-lg border border-skate-border bg-skate-surface-2 px-4 py-2.5 text-sm text-text outline-none focus:border-slate-400"
-                />
-              </div>
-              <div>
-                <label htmlFor="skillLevel" className="block text-xs font-medium text-text-secondary mb-1.5">Skill Level</label>
-                <select
-                  id="skillLevel"
-                  value={form.skillLevel}
-                  onChange={(e) => setForm({ ...form, skillLevel: e.target.value })}
-                  className="w-full rounded-lg border border-skate-border bg-skate-surface-2 px-4 py-2.5 text-sm text-text outline-none focus:border-slate-400"
-                >
-                  {LEVEL_OPTIONS.map((level) => (
-                    <option key={level} value={level}>{LEVEL_LABEL[level]}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="preferredTricks" className="block text-xs font-medium text-text-secondary mb-1.5">Preferred Tricks</label>
-                <input
-                  id="preferredTricks"
-                  type="text"
-                  value={form.preferredTricks}
-                  onChange={(e) => setForm({ ...form, preferredTricks: e.target.value })}
-                  placeholder="ollie, kickflip, heelflip"
-                  className="w-full rounded-lg border border-skate-border bg-skate-surface-2 px-4 py-2.5 text-sm text-text outline-none focus:border-slate-400"
-                />
-                <p className="text-[11px] text-text-muted mt-1">Separate tricks with commas.</p>
-              </div>
-              <div>
-                <label htmlFor="avatar" className="block text-xs font-medium text-text-secondary mb-1.5">Profile Photo</label>
-                <div className="flex items-center gap-4">
-                  {previewAvatarUrl ? (
-                    <img src={previewAvatarUrl} alt="Preview" className="w-16 h-16 rounded-full border border-skate-border avatar-img" />
-                  ) : user?.avatarUrl && !avatarFailed ? (
-                    <img
-                      src={avatarSrc(user.avatarUrl)}
-                      alt="Current"
-                      referrerPolicy="no-referrer"
-                      onError={() => setAvatarFailed(true)}
-                      className="w-16 h-16 rounded-full border border-skate-border avatar-img"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-full border border-skate-border bg-skate-surface-2 flex items-center justify-center">
-                      <Icon name="user" className="w-6 h-6 text-text-muted" />
-                    </div>
-                  )}
-                  <div className="flex flex-col gap-2">
-                    <input
-                      ref={fileInputRef}
-                      id="avatar"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handlePhotoSelect}
-                      className="hidden"
-                    />
-                    <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={uploading || saving}>
-                      Choose Photo
-                    </Button>
-                    {selectedAvatarFile && (
-                      <button type="button" onClick={clearPhoto} className="text-xs text-text-muted hover:text-text text-left">
-                        Clear selection
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <p className="text-[11px] text-text-muted mt-1">JPG, PNG, or WebP. Maximum 2 MB.</p>
-              </div>
-              <div className="flex gap-3 mt-2">
-                <Button type="button" variant="secondary" onClick={closeModal} disabled={saving} className="flex-1">
-                  Cancel
-                </Button>
-                <Button type="submit" loading={saving || uploading} className="flex-1">
-                  {uploading ? "Uploading..." : "Save Changes"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
+      </Card>
+    </form>
   );
 }

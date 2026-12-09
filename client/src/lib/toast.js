@@ -1,39 +1,40 @@
-import Toastify from 'toastify-js';
-import 'toastify-js/src/toastify.css';
+import Toastify from "toastify-js";
+import "toastify-js/src/toastify.css";
 
-const ICONS = {
-  success: '✓',
-  error: '✕',
-  info: 'i',
-  default: '•',
+const ACCENTS = {
+  success: "#c8f53a",
+  error: "#ff5a5f",
+  info: "#eef0ea",
 };
 
-export function toast({ text, type = 'default', duration = 3000 }) {
-  const isSuccess = type === 'success';
-  const isError = type === 'error';
-  const isInfo = type === 'info';
-  const accent = isError ? '#ef4444' : isSuccess ? '#22c55e' : isInfo ? '#3b82f6' : '#FF6B1A';
-  const icon = ICONS[type] || ICONS.default;
+/** Small notification in the top-right corner. Text is rendered as plain text. */
+export function toast({ text, type = "info", duration = 3200 }) {
+  const accent = ACCENTS[type] || ACCENTS.info;
+
+  const node = document.createElement("div");
+  node.style.cssText = "display:flex;align-items:center;gap:10px;";
+  const dot = document.createElement("span");
+  dot.style.cssText = `width:8px;height:8px;border-radius:999px;flex-shrink:0;background:${accent};box-shadow:0 0 0 4px ${accent}22;`;
+  const label = document.createElement("span");
+  label.textContent = text;
+  node.append(dot, label);
 
   Toastify({
-    text: `<span style="display:inline-flex;align-items:center;gap:10px;"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:${accent};color:#fff;font-size:12px;font-weight:700;flex-shrink:0;">${icon}</span><span>${text}</span></span>`,
+    node,
     duration,
-    close: true,
-    gravity: 'top',
-    position: 'right',
+    gravity: "top",
+    position: "right",
     stopOnFocus: true,
-    escapeMarkup: false,
     style: {
-      background: '#1a1f22',
-      color: '#f8fafc',
-      border: `1px solid #2a3136`,
-      borderLeft: `4px solid ${accent}`,
-      borderRadius: '12px',
-      boxShadow: '0 10px 30px rgba(0,0,0,0.4)',
-      padding: '12px 16px',
-      fontSize: '14px',
-      fontWeight: '500',
-      maxWidth: '360px',
+      background: "#171a1c",
+      color: "#eef0ea",
+      border: "1px solid #222629",
+      borderRadius: "10px",
+      boxShadow: "0 16px 40px rgba(0,0,0,0.45)",
+      padding: "12px 16px",
+      fontSize: "14px",
+      fontWeight: "500",
+      maxWidth: "360px",
     },
   }).showToast();
 }

@@ -55,21 +55,17 @@ const parseResponse = (text) => {
 
 const generateTrainingPlan = async (user, { goals, daysPerWeek, sessionMinutes }) => {
   const prompt = buildPrompt(user, goals, daysPerWeek || 3, sessionMinutes || 60);
-  console.log('[AI Coach] Gemini request started');
   try {
     const result = await geminiModel.generateContent(prompt);
     const response = await result.response;
     const text = response.text();
     const parsed = parseResponse(text);
-    console.log('[AI Coach] Gemini request succeeded');
     return parsed;
   } catch (err) {
     console.error('[AI Coach] Gemini request failed:', err.status || err.code || 'n/a', String(err.message).slice(0, 200));
     throw err;
   }
 };
-
-const MAX_HISTORY = 20;
 
 const buildChatPrompt = (user, history, goals, plan) => {
   const skillLevel = user.skillLevel || 'beginner';
@@ -106,12 +102,10 @@ Respond ONLY as the coach to the latest user message.`;
 
 const generateChatResponse = async (user, history, goals, plan) => {
   const prompt = buildChatPrompt(user, history, goals, plan);
-  console.log('[AI Coach] Chat request started');
   try {
     const result = await geminiModel.generateContent(prompt);
     const response = await result.response;
     const text = response.text();
-    console.log('[AI Coach] Chat request succeeded');
     return text;
   } catch (err) {
     console.error('[AI Coach] Chat request failed:', err.status || err.code || 'n/a', String(err.message).slice(0, 200));

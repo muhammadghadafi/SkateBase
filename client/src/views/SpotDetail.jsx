@@ -1,289 +1,171 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import api from "@/lib/api";
-import authStore from "@/store/authStore";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { motion } from "motion/react";
+import api, { errorMessage } from "@/lib/api";
+import useAsync from "@/hooks/useAsync";
+import useAuthStore from "@/store/authStore";
+import useFavoriteStore from "@/store/favoriteStore";
 import { toast } from "@/lib/toast";
-import Icon from "@/components/Icon";
+import { capitalize, formatDate } from "@/lib/helpers";
 import Button from "@/components/Button";
-import SpotPlaceholder from "@/components/SpotPlaceholder";
-import { spotImageFor } from "@/lib/spotImages";
+import Icon from "@/components/Icon";
+import Avatar from "@/components/Avatar";
+import SpotImage from "@/components/SpotImage";
+import { BackLink, Card, ErrorState, Page } from "@/components/Page";
+import { Reveal, SplitText } from "@/components/Motion";
+
+function validCoords(spot) {
+  const lat = Number(spot.latitude);
+  const lng = Number(spot.longitude);
+  const ok = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  return ok ? { lat, lng } : null;
+}
 
 export default function SpotDetail() {
-  const [spot, setSpot] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [imgFailed, setImgFailed] = useState(false);
-
   const { id } = useParams();
   const navigate = useNavigate();
-  const user = authStore.getUser();
-  const isAuthenticated = authStore.isAuthenticated();
-
-  async function toggleFavorite() {
-    if (!isAuthenticated) {
-      toast({ text: "Sign in to save spots.", type: "error" });
-      navigate("/login");
-      return;
-    }
-
-    try {
-      if (spot.isFavorited) {
-        await api.delete(`/favorites/${spot.id}`);
-      } else {
-        await api.post("/favorites", { spotId: spot.id });
-      }
-
-      const updatedSpot = {
-        ...spot,
-        isFavorited: !spot.isFavorited,
-        favoriteCount: Math.max(
-          0,
-          Number(spot.favoriteCount || 0) + (spot.isFavorited ? -1 : 1)
-        ),
-      };
-
-      setSpot(updatedSpot);
-
-      toast({
-        text: updatedSpot.isFavorited
-          ? "Added to favorites."
-          : "Removed from favorites.",
-        type: "success",
-      });
-    } catch (err) {
-      toast({
-        text:
-          err.response?.data?.message || "Failed to update favorites.",
-        type: "error",
-      });
-    }
-  }
-
-  async function handleDelete() {
-    if (!window.confirm("Delete this spot?")) return;
-
-    try {
-      await api.delete(`/spots/${id}`);
-      toast({ text: "Spot deleted.", type: "success" });
-      navigate("/spots");
-    } catch {
-      toast({ text: "Delete failed.", type: "error" });
-    }
-  }
-
-  useEffect(() => {
-    (async () => {
-      try {
-        setLoading(true);
-        setError("");
-
-        const { data } = await api.get(`/spots/${id}`);
-        setSpot(data.spot || null);
-      } catch (err) {
-        setError(err.response?.data?.message || "Spot not found.");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [id]);
+  const user = useAuthStore((s) => s.user);
+  const { data: spot, loading, error, reload } = useAsync(
+    () => api.get(`/spots/${id}`).then((r) => r.data.spot),
+    [id],
+    "Spot not found.",
+  );
+  const saved = useFavoriteStore((s) => (spot ? s.isSpotSaved(spot) : false));
+  const pending = useFavoriteStore((s) => Boolean(s.pending[`spot:${id}`]));
+  const toggleSpot = useFavoriteStore((s) => s.toggleSpot);
+  const [deleting, setDeleting] = useState(false);
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#17232e]">
-        <div className="h-48 w-48 animate-pulse rounded-2xl border border-slate-700 bg-[#10191f]" />
-      </div>
+      <Page width="max-w-6xl">
+        <div className="aspect-[21/9] animate-pulse rounded-2xl bg-panel" />
+        <div className="mt-8 h-10 w-1/2 animate-pulse rounded bg-panel" />
+      </Page>
     );
   }
 
-  if (error || !spot) {
+  if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#17232e] p-6">
-        <div className="rounded-xl border border-slate-700 bg-[#10191f] p-8 text-center">
-          <p className="mb-4 text-slate-400">
-            {error || "Spot not found."}
-          </p>
-          <Button onClick={() => navigate("/spots")}>Back</Button>
-        </div>
-      </div>
+      <Page width="max-w-6xl">
+        <BackLink to="/spots">All spots</BackLink>
+        <ErrorState message={error} onRetry={reload} />
+      </Page>
     );
   }
 
-  const isOwner = user && spot.creator?.id === user.id;
-  const localImage = spotImageFor(spot.name);
-  const hasImage = Boolean(localImage || spot.imageUrl) && !imgFailed;
+  const canManage = user && (spot.creator?.id === user.id || user.role === "admin");
+  const coords = validCoords(spot);
+  const saves = Math.max(0, (spot.favoriteCount || 0) + Number(saved) - Number(Boolean(spot.isFavorited)));
 
-  const lat = spot.latitude != null ? Number(spot.latitude) : null;
-  const lng = spot.longitude != null ? Number(spot.longitude) : null;
-
-  const hasValidCoords =
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180;
-
-  const mapsUrl = hasValidCoords
-    ? `https://www.google.com/maps/search/?api=1&query=${lat}%2C${lng}`
-    : null;
+  async function handleDelete() {
+    if (!window.confirm(`Delete "${spot.name}"? This can't be undone.`)) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/spots/${spot.id}`);
+      toast({ text: "Spot deleted.", type: "success" });
+      navigate("/spots");
+    } catch (err) {
+      toast({ text: errorMessage(err, "Couldn't delete the spot."), type: "error" });
+      setDeleting(false);
+    }
+  }
 
   return (
-    <div className="min-h-screen bg-[#17232e]">
-      <div className="mx-auto max-w-5xl px-6 py-8">
-        {/* Back navigation */}
-        <Link
-          to="/spots"
-          className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-slate-400 transition-colors hover:text-white"
-        >
-          <Icon name="chevronLeft" className="h-4 w-4" />
-          Back to spots
-        </Link>
+    <Page width="max-w-6xl">
+      <BackLink to="/spots">All spots</BackLink>
 
-        {/* Main card */}
-        <div className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#10191f] shadow-xl shadow-black/20">
-          {/* Spot image */}
-          <div className="relative h-72 overflow-hidden sm:h-96">
-            {hasImage ? (
-              <img
-                src={localImage || spot.imageUrl}
-                alt={spot.name}
-                referrerPolicy="no-referrer"
-                onError={() => setImgFailed(true)}
-                className="absolute inset-0 h-full w-full object-cover"
-              />
-            ) : (
-              <SpotPlaceholder
-                categoryName={spot.Category?.name}
-                className="absolute inset-0 h-full w-full"
-              />
-            )}
-
-            <div className="absolute inset-0 bg-gradient-to-t from-[#10191f]/40 via-transparent to-transparent" />
-
-            {/* Image category badge */}
-            <div className="absolute left-4 top-4">
-              <span className="inline-flex items-center rounded-lg border border-white/20 bg-[#101820]/80 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md">
-                {spot.Category?.name || "Spot"}
+      <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-line sm:aspect-[21/9]">
+        <motion.div initial={{ scale: 1.25 }} animate={{ scale: 1 }} transition={{ duration: 1.6, ease: [0.2, 0.75, 0.2, 1] }} className="h-full w-full">
+          <SpotImage spot={spot} />
+        </motion.div>
+        <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/20 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 p-6 sm:p-10">
+          {spot.Category?.name && (
+            <Reveal delay={0.2} y={10}>
+              <span className="mb-4 inline-block rounded-full bg-accent px-3 py-1 text-xs font-bold tracking-wider text-ink uppercase">
+                {spot.Category.name}
               </span>
-            </div>
-          </div>
-
-          {/* Spot information */}
-          <div className="p-6 sm:p-9">
-            <div className="mb-4">
-              <span className="inline-flex items-center rounded-md border border-slate-500/50 bg-slate-400/10 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-slate-300">
-                {spot.Category?.name || "Spot"}
-              </span>
-            </div>
-
-            <h1 className="mb-4 font-display text-3xl font-bold text-slate-100 sm:text-4xl">
-              {spot.name}
-            </h1>
-
-            {spot.description && (
-              <p className="mb-7 text-base leading-relaxed text-slate-400 sm:text-lg">
-                {spot.description}
-              </p>
-            )}
-
-            {/* Spot metadata */}
-            <div className="grid grid-cols-1 gap-5 border-t border-slate-700/60 pt-6 text-sm text-slate-400 sm:grid-cols-2">
-              <p className="flex min-w-0 items-center gap-2.5">
-                <Icon
-                  name="mapPin"
-                  className="h-5 w-5 shrink-0 text-slate-500"
-                />
-                <span className="break-words">
-                  {spot.address || "No address"}
-                </span>
-              </p>
-
-              <p className="flex items-center gap-2.5">
-                <Icon
-                  name="user"
-                  className="h-5 w-5 shrink-0 text-slate-500"
-                />
-                by{" "}
-                <span className="font-medium text-slate-200">
-                  {spot.creator?.username || "–"}
-                </span>
-              </p>
-
-              <p className="flex items-center gap-2.5">
-                <Icon
-                  name="clock"
-                  className="h-5 w-5 shrink-0 text-slate-500"
-                />
-                {spot.latitude}, {spot.longitude}
-              </p>
-
-              <p className="flex items-center gap-2.5">
-                <Icon
-                  name="star"
-                  className="h-5 w-5 shrink-0 text-slate-500"
-                />
-                {spot.favoriteCount || 0} saves
-              </p>
-            </div>
-
-            {/* Google Maps */}
-            {mapsUrl && (
-              <div className="mt-7">
-                <a
-                  href={mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300/20 bg-slate-200 px-5 py-3 text-sm font-bold text-[#17232e] shadow-lg transition-all duration-200 hover:border-white hover:bg-white hover:shadow-slate-300/10"
-                >
-                  <Icon name="mapPin" className="h-4 w-4" />
-                  Open in Google Maps
-                  <Icon name="arrowUpRight" className="h-4 w-4" />
-                </a>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Action buttons */}
-        <div className="mt-8 flex flex-wrap gap-3">
-          {isAuthenticated && (
-            <button
-              type="button"
-              onClick={toggleFavorite}
-              className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition-all duration-200 ${
-                spot.isFavorited
-                  ? "border border-slate-300/30 bg-slate-200 text-[#17232e] hover:bg-white"
-                  : "border border-slate-600 bg-[#10191f] text-slate-300 hover:border-slate-400 hover:bg-slate-700/50 hover:text-white"
-              }`}
-            >
-              <Icon
-                name="heart"
-                className={`h-5 w-5 ${spot.isFavorited ? "fill-current" : ""}`}
-              />
-              {spot.isFavorited ? "Saved" : "Save spot"}
-            </button>
+            </Reveal>
           )}
-
-          {isOwner && (
-            <Link
-              to={`/spots/${id}/edit`}
-              className="rounded-xl border border-slate-600 px-5 py-2.5 text-sm font-bold text-slate-300 transition-colors hover:border-slate-400 hover:bg-slate-700/50 hover:text-white"
-            >
-              Edit
-            </Link>
-          )}
-
-          {isOwner && (
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="rounded-xl border border-red-900/50 px-5 py-2.5 text-sm font-bold text-red-400 transition-colors hover:bg-red-900/20 hover:text-red-300"
-            >
-              Delete
-            </button>
+          <SplitText lines={[spot.name]} delay={0.3} className="font-display text-5xl sm:text-7xl" />
+          {spot.address && (
+            <p className="mt-3 flex items-center gap-2 text-fg/80">
+              <Icon name="mapPin" className="size-4" /> {spot.address}
+            </p>
           )}
         </div>
       </div>
-    </div>
+
+      <Reveal delay={0.4} className="mt-6 flex flex-wrap gap-3">
+        {user && (
+          <Button variant={saved ? "primary" : "outline"} loading={pending} onClick={() => toggleSpot(spot)}>
+            {!pending && <Icon name="heart" filled={saved} className="size-4" />}
+            {saved ? "Saved" : "Save spot"}
+          </Button>
+        )}
+        {coords && (
+          <Button variant="outline" href={`https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}`}>
+            <Icon name="external" className="size-4" /> Directions
+          </Button>
+        )}
+        {canManage && (
+          <div className="flex gap-3 sm:ml-auto">
+            <Button variant="ghost" to={`/spots/${spot.id}/edit`}>
+              <Icon name="edit" className="size-4" /> Edit
+            </Button>
+            <Button variant="danger" loading={deleting} onClick={handleDelete}>
+              {!deleting && <Icon name="trash" className="size-4" />} Delete
+            </Button>
+          </div>
+        )}
+      </Reveal>
+
+      <div className="mt-12 grid gap-10 lg:grid-cols-[1fr_380px]">
+        <Reveal as="section" delay={0.1}>
+          <p className="eyebrow mb-4">About this spot</p>
+          <p className="text-lg leading-relaxed whitespace-pre-line text-fg/85">
+            {spot.description || "No description yet."}
+          </p>
+
+          {coords && (
+            <div className="mt-10 overflow-hidden rounded-xl border border-line">
+              <iframe
+                title={`Map of ${spot.name}`}
+                src={`https://maps.google.com/maps?q=${coords.lat},${coords.lng}&z=15&output=embed`}
+                className="h-80 w-full grayscale-[60%] invert-[90%] hue-rotate-180"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+              />
+            </div>
+          )}
+        </Reveal>
+
+        <Reveal as="aside" delay={0.2}>
+          <Card className="divide-y divide-line">
+            <dl className="grid grid-cols-2 gap-px">
+              {[
+                ["Category", capitalize(spot.Category?.name) || "–"],
+                ["Saves", saves],
+                ["Latitude", coords ? coords.lat.toFixed(5) : "–"],
+                ["Longitude", coords ? coords.lng.toFixed(5) : "–"],
+              ].map(([label, value]) => (
+                <div key={label} className="p-5">
+                  <dt className="eyebrow">{label}</dt>
+                  <dd className="mt-2 text-lg font-semibold tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex items-center gap-3 p-5">
+              <Avatar src={spot.creator?.avatarUrl} name={spot.creator?.username} className="size-10 text-xs" />
+              <div>
+                <p className="text-sm text-mute">Added by</p>
+                <p className="font-semibold">@{spot.creator?.username || "unknown"}</p>
+              </div>
+              <p className="ml-auto text-xs text-mute">{formatDate(spot.createdAt)}</p>
+            </div>
+          </Card>
+        </Reveal>
+      </div>
+    </Page>
   );
 }

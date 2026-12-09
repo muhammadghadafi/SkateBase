@@ -1,113 +1,189 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
-import api from "@/lib/api";
-import authStore from "@/store/authStore";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import api, { errorMessage } from "@/lib/api";
+import useAsync from "@/hooks/useAsync";
 import { toast } from "@/lib/toast";
+import { capitalize, formatDate } from "@/lib/helpers";
 import Button from "@/components/Button";
-import { formatDate, formatDuration } from "@/lib/helpers";
+import Icon from "@/components/Icon";
+import { controlClass } from "@/components/Field";
+import { Card, EmptyState, ErrorState, Page, PageHeader } from "@/components/Page";
+import { CountUp, Reveal } from "@/components/Motion";
+
+function Stars({ value }) {
+  if (!value) return null;
+  return (
+    <span className="flex gap-0.5 text-accent" aria-label={`Rated ${value} of 5`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Icon key={n} name="star" filled={n <= value} className={`size-3.5 ${n > value ? "text-line-strong" : ""}`} />
+      ))}
+    </span>
+  );
+}
+
+function summarize(activities) {
+  const minutes = activities.reduce((sum, a) => sum + (a.durationMinutes || 0), 0);
+  const rated = activities.filter((a) => a.rating);
+  const avg = rated.length ? rated.reduce((s, a) => s + a.rating, 0) / rated.length : 0;
+  const counts = activities.reduce((map, a) => map.set(a.trickName, (map.get(a.trickName) || 0) + 1), new Map());
+  const top = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return [
+    { label: "Sessions", value: activities.length },
+    { label: "Time on board", value: minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m` },
+    { label: "Avg. rating", value: avg ? avg.toFixed(1) : "–" },
+    { label: "Most practiced", value: top || "–" },
+  ];
+}
 
 export default function Activities() {
-  const [activities, setActivities] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [trick, setTrick] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
-  const navigate = useNavigate();
-  const isAuthenticated = authStore.isAuthenticated();
+  const [params, setParams] = useSearchParams();
+  const trick = params.get("trick") || "";
+  const [input, setInput] = useState(trick);
+  const [deletingId, setDeletingId] = useState(null);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        setLoading(true);
-        setError("");
-        const { data } = await api.get("/activities", { params: { trick: trick || undefined, limit: 20 } });
-        setActivities(data.activities || []);
-      } catch (err) {
-        setError(err.response?.data?.message || "Failed to load activities.");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [trick, reloadKey]);
+  const { data, loading, error, reload, setData } = useAsync(
+    () => api.get("/activities", { params: { trick: trick || undefined, limit: 100 } }).then((r) => r.data.activities),
+    [trick],
+    "Failed to load your sessions.",
+  );
+  const activities = data || [];
 
-  async function handleDelete(id) {
-    if (!window.confirm("Delete this activity?")) return;
+  async function handleDelete(activity) {
+    if (!window.confirm(`Delete your "${activity.trickName}" session?`)) return;
+    setDeletingId(activity.id);
     try {
-      await api.delete(`/activities/${id}`);
-      toast({ text: "Activity deleted.", type: "success" });
-      setActivities((prev) => prev.filter((a) => a.id !== id));
+      await api.delete(`/activities/${activity.id}`);
+      setData((list) => list.filter((a) => a.id !== activity.id));
+      toast({ text: "Session deleted.", type: "success" });
     } catch (err) {
-      toast({ text: err.response?.data?.message || "Failed to delete activity.", type: "error" });
+      toast({ text: errorMessage(err, "Couldn't delete the session."), type: "error" });
+    } finally {
+      setDeletingId(null);
     }
   }
 
-  if (loading) return (
-    <div className="min-h-screen bg-skate-bg flex items-center justify-center"><div className="h-40 w-40 rounded-2xl border border-skate-border bg-skate-surface-2 animate-pulse" /></div>
-  );
-
   return (
-    <div className="min-h-screen bg-skate-bg">
-      <div className="mx-auto max-w-7xl px-6 py-8">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-          <div>
-            <h1 className="font-display text-3xl font-bold text-text">Activities</h1>
-            <p className="text-text-muted text-sm">Your skateboarding session history.</p>
-          </div>
-          {isAuthenticated && (
-            <Link to="/activities/create" className="self-start md:self-center"><Button>+ Log Activity</Button></Link>
-          )}
-        </div>
+    <Page width="max-w-5xl">
+      <PageHeader
+        eyebrow="Training log"
+        title="Sessions"
+        description="Every session you log builds a picture of your progress."
+        actions={
+          <Button to="/activities/create">
+            <Icon name="plus" className="size-4" /> Log session
+          </Button>
+        }
+      />
 
-        <div className="rounded-xl border border-skate-border bg-skate-surface p-5 shadow-sm mb-8">
-          <form onSubmit={(e) => { e.preventDefault(); setReloadKey((k) => k + 1); }} className="flex flex-col sm:flex-row gap-4 items-end">
-            <input type="text" value={trick} onChange={(e) => setTrick(e.target.value)} placeholder="Filter by trick name..." className="flex-1 rounded-lg border border-skate-border bg-skate-surface-2 px-4 py-3 text-sm text-text outline-none focus:border-slate-400" />
-            <button type="submit" className="rounded-lg bg-slate-200 px-4 py-3 text-sm font-bold text-[#17232e] hover:bg-white transition-colors">Filter</button>
-          </form>
-        </div>
-
-        {error ? (
-          <div className="text-center py-20 rounded-xl border border-skate-border bg-skate-surface p-6">
-            <p className="text-text-secondary mb-4">{error}</p>
-            <Button variant="outline" onClick={() => setReloadKey((k) => k + 1)}>Try again</Button>
-          </div>
-        ) : (
-          <>
-            <div className="overflow-x-auto border border-skate-border rounded-xl bg-skate-surface">
-              <table className="w-full text-left">
-                <thead className="bg-skate-surface-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                  <tr>
-                    <th className="px-5 py-4">Date</th>
-                    <th className="px-5 py-4">Trick</th>
-                    <th className="px-5 py-4">Duration</th>
-                    <th className="px-5 py-4">Rating</th>
-                    <th className="px-5 py-4">Category</th>
-                    <th className="px-5 py-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {activities.length === 0 ? (
-                    <tr><td colSpan="6" className="px-5 py-12 text-center text-text-muted">No activities yet. Log your first session!</td></tr>
-                  ) : (
-                    activities.map((a) => (
-                      <tr key={a.id} className="border-t border-skate-border/50 hover:bg-skate-surface-2 transition-colors">
-                        <td className="px-5 py-4 text-sm text-text">{formatDate(a.date)}</td>
-                        <td className="px-5 py-4 text-sm font-medium text-text">{a.trickName}</td>
-                        <td className="px-5 py-4 text-sm text-text-secondary">{formatDuration(a.durationMinutes)}</td>
-                        <td className="px-5 py-4 text-sm">{a.rating ? Array.from({ length: a.rating }, () => "★").join("") + Array.from({ length: 5 - a.rating }, () => "☆").join("") : "–"}</td>
-                        <td className="px-5 py-4 text-sm text-text-secondary">{a.Category?.name || "–"}</td>
-                        <td className="px-5 py-4 text-right text-sm">
-                          <Button variant="ghost" onClick={() => navigate(`/activities/${a.id}/edit`)} className="text-xs px-3 py-1.5">Edit</Button>
-                          <Button variant="danger" onClick={() => handleDelete(a.id)} className="text-xs px-3 py-1.5">Delete</Button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+      {!loading && !error && activities.length > 0 && (
+        <Card className="mb-10 grid grid-cols-2 divide-line overflow-hidden md:grid-cols-4 md:divide-x">
+          {summarize(activities).map((stat) => (
+            <div key={stat.label} className="p-5 sm:p-6">
+              <p className="eyebrow">{stat.label}</p>
+              <p className="mt-2 truncate font-display text-4xl">
+                {typeof stat.value === "number" ? <CountUp value={stat.value} /> : stat.value}
+              </p>
             </div>
-          </>
-        )}
-      </div>
-    </div>
+          ))}
+        </Card>
+      )}
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setParams(input.trim() ? { trick: input.trim() } : {});
+        }}
+        className="relative mb-8"
+      >
+        <Icon name="search" className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-mute" />
+        <input
+          type="search"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Filter by trick…"
+          aria-label="Filter by trick"
+          className={`${controlClass} h-12 pr-24 pl-11`}
+        />
+        <Button type="submit" size="sm" variant="outline" className="absolute top-1/2 right-1.5 -translate-y-1/2">
+          Filter
+        </Button>
+      </form>
+
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-28 animate-pulse rounded-xl bg-panel" />
+          ))}
+        </div>
+      ) : error ? (
+        <ErrorState message={error} onRetry={reload} />
+      ) : activities.length === 0 ? (
+        <EmptyState
+          icon="activity"
+          title={trick ? `No sessions for “${trick}”` : "No sessions yet"}
+          description={trick ? "Try a different trick name." : "Log your first session to start tracking progress."}
+          action={!trick && <Button to="/activities/create">Log your first session</Button>}
+        />
+      ) : (
+        <ul className="space-y-3">
+          {activities.map((a, i) => {
+            const date = new Date(a.date);
+            return (
+              <Reveal as="li" key={a.id} delay={Math.min(i, 8) * 0.05}>
+                <Card className="flex gap-5 p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-line-strong sm:p-6">
+                  <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-panel-2 py-2 text-center">
+                    <span className="text-[11px] font-semibold text-accent uppercase">
+                      {date.toLocaleDateString(undefined, { month: "short" })}
+                    </span>
+                    <span className="font-display text-3xl">{date.getDate()}</span>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <h3 className="text-lg font-bold tracking-tight">{a.trickName}</h3>
+                      <Stars value={a.rating} />
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-mute">
+                      <span>{formatDate(a.date, { weekday: "long", year: "numeric" })}</span>
+                      {a.durationMinutes && (
+                        <span className="flex items-center gap-1">
+                          <Icon name="clock" className="size-3.5" /> {a.durationMinutes} min
+                        </span>
+                      )}
+                      {a.Category?.name && <span>{capitalize(a.Category.name)}</span>}
+                      {a.videoUrl && (
+                        <a href={a.videoUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-dim hover:text-accent">
+                          <Icon name="play" className="size-3.5" /> Clip
+                        </a>
+                      )}
+                    </div>
+                    {a.notes && <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-dim">{a.notes}</p>}
+                  </div>
+
+                  <div className="flex shrink-0 flex-col gap-1 sm:flex-row sm:items-start">
+                    <Link
+                      to={`/activities/${a.id}/edit`}
+                      aria-label={`Edit ${a.trickName}`}
+                      className="flex size-9 items-center justify-center rounded-lg text-dim hover:bg-white/5 hover:text-fg"
+                    >
+                      <Icon name="edit" className="size-4" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(a)}
+                      disabled={deletingId === a.id}
+                      aria-label={`Delete ${a.trickName}`}
+                      className="flex size-9 items-center justify-center rounded-lg text-dim hover:bg-danger/10 hover:text-danger disabled:opacity-50"
+                    >
+                      <Icon name="trash" className="size-4" />
+                    </button>
+                  </div>
+                </Card>
+              </Reveal>
+            );
+          })}
+        </ul>
+      )}
+    </Page>
   );
 }

@@ -1,21 +1,26 @@
-const { Activity, Category, User } = require('../models');
+const { Activity, Category } = require('../models');
 const { Op } = require('sequelize');
 const { paginate } = require('../utils/helpers');
+
+const withCategory = (attributes = ['id', 'name']) => [{ model: Category, attributes }];
+
+async function ensureCategory(categoryId) {
+  if (categoryId && !(await Category.findByPk(categoryId))) {
+    throw { name: 'NotFound', message: 'Category not found' };
+  }
+}
 
 class ActivityController {
   static async list(req, res, next) {
     try {
       const { dateFrom, dateTo, trick, page, limit } = req.query;
       const { currentPage, pageSize, offset } = paginate(page, limit);
-      const userId = req.loginInfo.userId;
 
-      const where = { userId };
-
-      if (dateFrom) {
-        where.date = { ...where.date, [Op.gte]: dateFrom };
-      }
-      if (dateTo) {
-        where.date = { ...where.date, [Op.lte]: dateTo };
+      const where = { userId: req.loginInfo.userId };
+      if (dateFrom || dateTo) {
+        where.date = {};
+        if (dateFrom) where.date[Op.gte] = dateFrom;
+        if (dateTo) where.date[Op.lte] = dateTo;
       }
       if (trick) {
         where.trickName = { [Op.iLike]: `%${trick}%` };
@@ -23,12 +28,7 @@ class ActivityController {
 
       const { count, rows: activities } = await Activity.findAndCountAll({
         where,
-        include: [
-          {
-            model: Category,
-            attributes: ['id', 'name']
-          }
-        ],
+        include: withCategory(),
         order: [['date', 'DESC'], ['createdAt', 'DESC']],
         limit: pageSize,
         offset
@@ -47,17 +47,9 @@ class ActivityController {
 
   static async getById(req, res, next) {
     try {
-      const { id } = req.params;
-      const userId = req.loginInfo.userId;
-
       const activity = await Activity.findOne({
-        where: { id, userId },
-        include: [
-          {
-            model: Category,
-            attributes: ['id', 'name', 'description']
-          }
-        ]
+        where: { id: req.params.id, userId: req.loginInfo.userId },
+        include: withCategory(['id', 'name', 'description'])
       });
 
       if (!activity) {
@@ -73,14 +65,8 @@ class ActivityController {
   static async create(req, res, next) {
     try {
       const { date, trickName, categoryId, durationMinutes, notes, rating, videoUrl } = req.body;
-      const userId = req.loginInfo.userId;
 
-      if (categoryId) {
-        const category = await Category.findByPk(categoryId);
-        if (!category) {
-          throw { name: 'NotFound', message: 'Category not found' };
-        }
-      }
+      await ensureCategory(categoryId);
 
       const activity = await Activity.create({
         date,
@@ -90,18 +76,12 @@ class ActivityController {
         notes,
         rating,
         videoUrl,
-        userId
-      });
-
-      const createdActivity = await Activity.findByPk(activity.id, {
-        include: [
-          { model: Category, attributes: ['id', 'name'] }
-        ]
+        userId: req.loginInfo.userId
       });
 
       res.status(201).json({
         message: 'Activity created successfully',
-        activity: createdActivity
+        activity: await Activity.findByPk(activity.id, { include: withCategory() })
       });
     } catch (err) {
       next(err);
@@ -110,17 +90,10 @@ class ActivityController {
 
   static async update(req, res, next) {
     try {
-      const { id } = req.params;
       const { date, trickName, categoryId, durationMinutes, notes, rating, videoUrl } = req.body;
-
       const activity = req.resource;
 
-      if (categoryId) {
-        const category = await Category.findByPk(categoryId);
-        if (!category) {
-          throw { name: 'NotFound', message: 'Category not found' };
-        }
-      }
+      await ensureCategory(categoryId);
 
       await activity.update({
         date: date ?? activity.date,
@@ -132,15 +105,9 @@ class ActivityController {
         videoUrl: videoUrl ?? activity.videoUrl
       });
 
-      const updatedActivity = await Activity.findByPk(activity.id, {
-        include: [
-          { model: Category, attributes: ['id', 'name'] }
-        ]
-      });
-
       res.status(200).json({
         message: 'Activity updated successfully',
-        activity: updatedActivity
+        activity: await Activity.findByPk(activity.id, { include: withCategory() })
       });
     } catch (err) {
       next(err);
@@ -149,12 +116,8 @@ class ActivityController {
 
   static async delete(req, res, next) {
     try {
-      const activity = req.resource;
-      await activity.destroy();
-
-      res.status(200).json({
-        message: 'Activity deleted successfully'
-      });
+      await req.resource.destroy();
+      res.status(200).json({ message: 'Activity deleted successfully' });
     } catch (err) {
       next(err);
     }

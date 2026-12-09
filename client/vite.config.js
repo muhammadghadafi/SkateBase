@@ -14,6 +14,8 @@ export default defineConfig({
       '@': path.resolve(__dirname, 'src'),
     },
   },
+  // motion + react-markdown push the main chunk a little past the default 500 kB.
+  build: { chunkSizeWarningLimit: 700 },
   server: {
     port: 5173,
     open: true,

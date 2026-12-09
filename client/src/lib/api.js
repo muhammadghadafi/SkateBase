@@ -1,31 +1,32 @@
-import axios from 'axios';
-import authStore from '@/store/authStore';
+import axios from "axios";
+import useAuthStore from "@/store/authStore";
 
-/**
- * api — configured axios instance for the SkateBase backend.
- *
- * - baseURL points to /api, which Vite proxies to the backend (localhost:3000)
-   during development. In production set VITE_API_BASE to the backend origin.
- * - Automatically attaches the Bearer JWT from authStore on every request.
- */
-const API_BASE = import.meta.env.VITE_API_BASE || '/api';
-
+// In development Vite proxies /api to the backend. In production set VITE_API_BASE.
 const api = axios.create({
-  baseURL: API_BASE,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  baseURL: import.meta.env.VITE_API_BASE || "/api",
 });
 
-api.interceptors.request.use(
-  (config) => {
-    const token = authStore.getToken();
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+api.interceptors.request.use((config) => {
+  const { token } = useAuthStore.getState();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+// An expired or revoked token signs the user out instead of leaving a broken session.
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const { token, logout } = useAuthStore.getState();
+    if (error.response?.status === 401 && token && error.config?.headers?.Authorization) {
+      logout();
     }
-    return config;
+    return Promise.reject(error);
   },
-  (error) => Promise.reject(error),
 );
+
+/** Human-readable message from an axios error. */
+export function errorMessage(error, fallback = "Something went wrong. Please try again.") {
+  return error?.response?.data?.message || fallback;
+}
 
 export default api;

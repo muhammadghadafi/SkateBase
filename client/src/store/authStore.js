@@ -1,49 +1,38 @@
-/**
- * authStore — lightweight store for authentication state.
- *
- * Persists the JWT and user profile in localStorage so state survives page
- * reloads. Components import the functions below instead of touching
- * localStorage directly, keeping auth concerns in one place.
- */
-const TOKEN_KEY = 'skatebase_token';
-const USER_KEY = 'skatebase_user';
+import { create } from "zustand";
 
-const authStore = {
-  getToken() {
-    if (typeof localStorage === 'undefined') return null;
-    return localStorage.getItem(TOKEN_KEY);
+const TOKEN_KEY = "skatebase_token";
+const USER_KEY = "skatebase_user";
+
+function readUser() {
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Session state. Components read it with selectors, e.g. useAuthStore((s) => s.user). */
+const useAuthStore = create((set) => ({
+  token: localStorage.getItem(TOKEN_KEY),
+  user: readUser(),
+
+  /** Store the { access_token, user } payload returned by the auth endpoints. */
+  login: ({ access_token, user }) => {
+    localStorage.setItem(TOKEN_KEY, access_token);
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    set({ token: access_token, user });
   },
 
-  setToken(token) {
-    if (typeof localStorage === 'undefined') return;
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+  setUser: (user) => {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    set({ user });
   },
 
-  getUser() {
-    if (typeof localStorage === 'undefined') return null;
-    try {
-      const raw = localStorage.getItem(USER_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
+  logout: () => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    set({ token: null, user: null });
   },
+}));
 
-  setUser(user) {
-    if (typeof localStorage === 'undefined') return;
-    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
-    else localStorage.removeItem(USER_KEY);
-  },
-
-  isAuthenticated() {
-    return !!this.getToken();
-  },
-
-  clear() {
-    this.setToken(null);
-    this.setUser(null);
-  },
-};
-
-export default authStore;
+export default useAuthStore;

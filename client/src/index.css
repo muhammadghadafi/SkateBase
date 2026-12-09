@@ -1,70 +1,125 @@
 @import "tailwindcss";
 
-/* SkateBase design system — urban skateboard identity */
+/* Short laptop screens (e.g. 1366x768 minus browser chrome). */
+@custom-variant short (@media (max-height: 760px));
+
+/* SkateBase design tokens — asphalt blacks, chalk white, one acid-volt accent. */
 @theme {
-  --color-skate-bg: #0B0F10;
-  --color-skate-surface: #11191B;
-  --color-skate-surface-2: #172124;
-  --color-skate-border: #263438;
-  --color-skate-accent: #FF6B1A;
-  --color-skate-accent-hover: #FF8A3D;
-  --color-skate-accent-glow: rgba(255, 107, 26, 0.20);
-  --color-skate-cyan: #22d3ee;
-  --color-text: #F5F5F5;
-  --color-text-secondary: #9CA3AF;
-  --color-text-muted: #6B7280;
-  --color-text-inverse: #0B0F10;
-  --font-body: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-ink: #08090a;
+  --color-panel: #101213;
+  --color-panel-2: #171a1c;
+  --color-line: #222629;
+  --color-line-strong: #343a3e;
+  --color-fg: #eef0ea;
+  --color-dim: #a0a5a2;
+  --color-mute: #6a706d;
+  --color-accent: #c8f53a;
+  --color-accent-hover: #d8ff66;
+  --color-danger: #ff5a5f;
+  --color-success: #c8f53a;
+
+  --animate-marquee: marquee 38s linear infinite;
+  --animate-marquee-reverse: marquee 46s linear infinite reverse;
+  --animate-spin-slow: spin 14s linear infinite;
+
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
 }
 
-html,
-body {
-  @apply bg-skate-bg text-text antialiased selection:bg-skate-accent selection:text-white;
-  font-family: var(--font-body);
+/* Condensed poster headline used for page titles and hero copy. */
+@utility font-display {
+  font-stretch: 72%;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  line-height: 0.9;
 }
 
-body::before {
-  content: "";
+/* Small uppercase label above headings. */
+@utility eyebrow {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--color-mute);
+}
+
+/* Hollow headline text. */
+@utility text-outline {
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.5px currentColor;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-ink text-fg antialiased;
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    @apply bg-accent text-ink;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Film grain over the whole app. */
+.grain {
+  pointer-events: none;
   position: fixed;
+  inset: -50%;
+  z-index: 60;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 1.2s steps(6) infinite;
+}
+
+@keyframes grain {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-3%, 2%); }
+  40% { transform: translate(2%, -3%); }
+  60% { transform: translate(-2%, -1%); }
+  80% { transform: translate(3%, 3%); }
+}
+
+/* Cursor-following highlight; JS sets --mx / --my on the element. */
+.spotlight {
+  position: relative;
+  isolation: isolate;
+}
+.spotlight::after {
+  content: "";
+  position: absolute;
   inset: 0;
-  z-index: -1;
-  background:
-    radial-gradient(60% 40% at 20% 10%, rgba(255, 107, 26, 0.12), transparent 60%),
-    radial-gradient(50% 35% at 80% 90%, rgba(255, 138, 61, 0.08), transparent 60%),
-    #0B0F10;
-  animation: skateBg 18s ease-in-out infinite alternate;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.3s;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgb(200 245 58 / 0.12), transparent 45%);
+}
+.spotlight:hover::after {
+  opacity: 1;
 }
 
-@keyframes skateBg {
-  0% { transform: translate3d(0,0,0); }
-  100% { transform: translate3d(-2%, -1%, 0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body::before { animation: none; }
-}
-
-/* Utility shorthand */
-.text-balance {
-  text-wrap: balance;
-}
-
-.card-gradient {
-  background: linear-gradient(180deg, rgba(23, 32, 35, 0.6), rgba(17, 24, 26, 0.4));
-}
-
-.glass {
-  background: rgba(17, 24, 26, 0.6);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--color-skate-border);
-}
-
-/* Shared avatar image: circular crop that keeps the face in view */
-.avatar-img {
-  object-fit: cover;
-  object-position: center 20%;
-}
 
 /* Scrollbar */
 ::-webkit-scrollbar {
@@ -72,18 +127,36 @@ body::before {
   height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: #0a0e0f;
+  background: var(--color-ink);
 }
 ::-webkit-scrollbar-thumb {
-  background: #233034;
-  border-radius: 6px;
+  background: var(--color-line);
+  border-radius: 999px;
+  border: 2px solid var(--color-ink);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #374a4f;
+  background: var(--color-line-strong);
 }
 
-/* Focus outline for accessibility */
-*:focus-visible {
-  outline: 2px solid var(--color-skate-accent);
-  outline-offset: 2px;
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.toastify {
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .grain {
+    display: none;
+  }
 }

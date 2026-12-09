@@ -1,412 +1,338 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useEffect, useRef } from "react";
+import { Link } from "react-router";
+import { motion, useScroll, useTransform } from "motion/react";
 import api from "@/lib/api";
-import authStore from "@/store/authStore";
-import Icon from "@/components/Icon";
+import useAsync from "@/hooks/useAsync";
+import useAuthStore from "@/store/authStore";
+import useSpotStore from "@/store/spotStore";
 import Button from "@/components/Button";
+import Icon from "@/components/Icon";
 import SpotCard from "@/components/SpotCard";
+import { EmptyState, ErrorState, SkeletonGrid } from "@/components/Page";
+import { CountUp, Magnetic, Reveal, SplitText } from "@/components/Motion";
+import { trackSpotlight } from "@/lib/motion";
 
 const HERO_IMAGE =
   "https://images.unsplash.com/photo-1773319358009-d44eb59a0e7e?auto=format&fit=crop&fm=jpg&q=85&w=2400";
-
 const TUTORIAL_IMAGE =
   "https://mir-s3-cdn-cf.behance.net/project_modules/max_1200/9ff134176735959.64ca211c676ab.jpg";
 
-export default function Home() {
-  const [spots, setSpots] = useState([]);
-  const [loadingSpots, setLoadingSpots] = useState(true);
-  const [spotError, setSpotError] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
+const STYLES = ["Street", "Park", "Vert", "Transition", "Flatground", "Bowl", "Ledges", "Manual pads"];
 
-  const navigate = useNavigate();
-  const user = authStore.getUser();
-  const isAuthenticated = authStore.isAuthenticated();
+const FEATURES = [
+  { title: "Spots", body: "Parks and street spots mapped by local skaters.", to: "/spots", icon: "mapPin" },
+  { title: "Tutorials", body: "Trick breakdowns from YouTube, saved to your library.", to: "/tutorials", icon: "play" },
+  { title: "AI Coach", body: "Ask anything. Get plans built around your level.", to: "/coach", icon: "sparkles" },
+  { title: "Sessions", body: "Log every session and watch your progress stack up.", to: "/activities", icon: "activity" },
+];
 
-  useEffect(() => {
-    let active = true;
+/** Circular text badge that spins slowly; scrolls past the hero when clicked. */
+function SpinningBadge() {
+  return (
+    <button
+      type="button"
+      onClick={() => window.scrollTo({ top: window.innerHeight * 0.9, behavior: "smooth" })}
+      aria-label="Scroll down"
+      className="group relative hidden size-36 items-center justify-center md:flex"
+    >
+      <svg viewBox="0 0 100 100" className="absolute inset-0 animate-spin-slow">
+        <defs>
+          <path id="badge-circle" d="M50,50 m-40,0 a40,40 0 1,1 80,0 a40,40 0 1,1 -80,0" />
+        </defs>
+        <text className="fill-fg text-[9.5px] font-bold tracking-[0.28em] uppercase">
+          <textPath href="#badge-circle" textLength="246" lengthAdjust="spacing">
+            Discover · Learn · Skate · Repeat ·
+          </textPath>
+        </text>
+      </svg>
+      <span className="flex size-14 items-center justify-center rounded-full bg-accent text-ink transition-transform duration-300 group-hover:scale-110">
+        <Icon name="arrowRight" className="size-5 rotate-90" />
+      </span>
+    </button>
+  );
+}
 
-    async function loadSpots() {
-      try {
-        setLoadingSpots(true);
-        setSpotError("");
-
-        const { data } = await api.get("/spots", {
-          params: { limit: 3 },
-        });
-
-        if (!active) return;
-        setSpots(data.spots || []);
-      } catch (err) {
-        if (!active) return;
-
-        setSpotError(
-          err.response?.data?.message || "Failed to load spots."
-        );
-      } finally {
-        if (active) setLoadingSpots(false);
-      }
-    }
-
-    loadSpots();
-
-    return () => {
-      active = false;
-    };
-  }, [reloadKey]);
-
-  const retrySpots = () => {
-    setLoadingSpots(true);
-    setSpotError("");
-    setReloadKey((current) => current + 1);
-  };
+function Hero({ totalSpots, categories }) {
+  const ref = useRef(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
+  const imageY = useTransform(scrollYProgress, [0, 1], ["0%", "30%"]);
+  const imageScale = useTransform(scrollYProgress, [0, 1], [1.1, 1.3]);
+  const textY = useTransform(scrollYProgress, [0, 1], ["0%", "-40%"]);
+  const fade = useTransform(scrollYProgress, [0, 0.7], [1, 0]);
 
   return (
-    <main className="overflow-hidden bg-[#101923] text-white">
+    <section ref={ref} className="relative isolate -mt-16 flex min-h-[100dvh] items-end overflow-hidden pt-16">
+      <motion.img
+        src={HERO_IMAGE}
+        alt=""
+        style={{ y: imageY, scale: imageScale }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 1.4 }}
+        className="absolute inset-0 -z-20 h-full w-full object-cover"
+      />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-ink via-ink/50 to-ink/40" />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink/90 via-ink/30 to-transparent" />
+      {/* Ambient glow */}
+      <motion.div
+        aria-hidden="true"
+        animate={{ x: [0, 60, -40, 0], y: [0, -40, 30, 0] }}
+        transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
+        className="absolute top-1/3 -left-40 -z-10 size-[520px] rounded-full bg-accent/15 blur-[140px]"
+      />
 
-      {/* HERO */}
-      <section className="relative flex min-h-[680px] items-end overflow-hidden lg:min-h-[760px]">
-        <img
-          src={HERO_IMAGE}
-          alt="Skateboarder riding at a night skatepark"
-          className="absolute inset-0 h-full w-full object-cover object-center"
+      <motion.div style={{ y: textY, opacity: fade }} className="mx-auto w-full max-w-7xl px-5 pb-16 sm:px-8 lg:pb-20">
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.1 }}
+          className="eyebrow mb-6 flex items-center gap-3 !text-fg/70"
+        >
+          <span className="h-px w-10 bg-accent" /> Skateboarding is a lifestyle
+        </motion.p>
+
+        <SplitText
+          lines={["Find your", { text: "own line.", className: "text-accent" }, { text: "Ride free.", className: "text-outline text-fg/60" }]}
+          delay={0.2}
+          className="font-display text-[clamp(3.6rem,12vw,10.5rem)]"
         />
 
-        <div className="absolute inset-0 bg-[#0b1725]/55" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#08111e]/85 via-[#101d2b]/35 to-[#101923]/15" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#101923] via-transparent to-[#08111e]/35" />
-
-        <div className="relative z-10 mx-auto w-full max-w-7xl -translate-y-14 px-6 pb-36 pt-32 lg:-translate-y-16 lg:pb-40">
-          <p className="mb-6 text-sm uppercase tracking-[0.35em] text-slate-300/80">
-            Skateboarding is a lifestyle
-          </p>
-
-          <h1 className="max-w-5xl font-display text-6xl font-black leading-[0.88] tracking-tight sm:text-7xl lg:text-8xl xl:text-9xl">
-            FIND YOUR
-            <br />
-            OWN LINE.
-            <br />
-            <span className="text-slate-300/55">RIDE FREE.</span>
-          </h1>
-
-          <div className="mt-8 max-w-xl">
-            <p className="text-base leading-relaxed text-white/80 sm:text-lg">
-              Discover skate spots, explore tutorials, and keep
-              progressing. Your next skate session starts here.
-            </p>
-
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button
-                onClick={() => navigate("/spots")}
-                className="px-7 py-3.5 text-base !bg-white !text-black hover:!bg-slate-200"
-              >
-                Explore Spots
-                <Icon name="arrowUpRight" className="h-4 w-4" />
-              </Button>
-
-              <Button
-                variant="secondary"
-                onClick={() => navigate("/tutorials")}
-                className="px-7 py-3.5 text-base"
-              >
-                Watch Tutorials
-                <Icon name="arrowUpRight" className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* INTRO */}
-      <section className="border-y border-white/10 bg-[#101923] py-24 lg:py-32">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-6 lg:grid-cols-2 lg:gap-24">
+        <div className="mt-10 flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="mb-6 text-xs font-semibold uppercase tracking-[0.3em] text-slate-400">
-              01 / The skate culture
-            </p>
-
-            <h2 className="font-display text-5xl font-black leading-[0.95] sm:text-6xl lg:text-7xl">
-              THIS IS
-              <br />
-              <span className="text-slate-400">OUR CULTURE.</span>
-            </h2>
-
-            <div className="mt-8 h-1 w-16 bg-slate-400" />
-          </div>
-
-          <div className="border-l-2 border-slate-500/50 py-3 pl-7 lg:pl-10">
-            <p className="max-w-xl text-lg leading-relaxed text-slate-300">
-              From the first push to landing a trick you've been
-              practicing for weeks. Skateboarding is about freedom,
-              creativity, and the people you meet along the way.
-              Find your place in the community.
-            </p>
-
-            <p className="mt-8 text-xs font-semibold uppercase tracking-[0.25em] text-slate-500">
-              Discover. Learn. Skate.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* FEATURED SPOTS */}
-      <section className="border-b border-white/10 bg-[#172330] py-24 lg:py-32">
-        <div className="mx-auto max-w-7xl px-6">
-          <div className="mb-12 flex flex-col justify-between gap-6 md:flex-row md:items-end">
-            <div>
-              <p className="mb-5 text-xs font-semibold uppercase tracking-[0.3em] text-slate-400">
-                02 / Find your ground
+            <Reveal delay={0.7} y={16}>
+              <p className="max-w-md text-lg leading-relaxed text-fg/80">
+                Discover skate spots, learn new tricks, and train smarter with a coach that adapts to you.
               </p>
-
-              <h2 className="font-display text-5xl font-black sm:text-6xl lg:text-7xl">
-                SKATE
-                <br />
-                <span className="text-slate-400">SPOTS.</span>
-              </h2>
-
-              <p className="mt-5 max-w-lg leading-relaxed text-slate-300/70">
-                Explore places, discover new skateparks, and find
-                your next session.
-              </p>
-            </div>
-
-            <Link
-              to="/spots"
-              className="group inline-flex items-center gap-2 text-sm font-semibold text-white transition-colors hover:text-slate-300"
-            >
-              View all spots
-              <Icon
-                name="arrowUpRight"
-                className="h-4 w-4 transition-transform group-hover:-translate-y-1 group-hover:translate-x-1"
-              />
-            </Link>
-          </div>
-
-          {loadingSpots ? (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-[320px] animate-pulse border border-white/10 bg-white/5"
-                />
-              ))}
-            </div>
-          ) : spotError ? (
-            <div className="border border-white/15 bg-[#101923] py-20 text-center">
-              <p className="mb-4 text-slate-300">{spotError}</p>
-              <Button variant="outline" onClick={retrySpots}>
-                Try again
-              </Button>
-            </div>
-          ) : spots.length === 0 ? (
-            <div className="border border-white/15 bg-[#101923] py-20 text-center">
-              <p className="mb-4 text-slate-300">
-                No spots yet. Be the first to add one!
-              </p>
-
-              {isAuthenticated && (
-                <Button onClick={() => navigate("/spots/create")}>
-                  Add a spot
+            </Reveal>
+            <Reveal delay={0.85} y={16} className="mt-8 flex flex-wrap gap-3">
+              <Magnetic>
+                <Button to="/spots" size="lg">
+                  Explore spots <Icon name="arrowUpRight" className="size-4" />
                 </Button>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {spots.map((spot) => (
-                <SpotCard
-                  key={spot.id}
-                  spot={spot}
-                  currentUserId={user?.id}
-                />
+              </Magnetic>
+              <Magnetic>
+                <Button to="/tutorials" size="lg" variant="outline" className="backdrop-blur-sm">
+                  Watch tutorials
+                </Button>
+              </Magnetic>
+            </Reveal>
+          </div>
+
+          <div className="flex items-end gap-10">
+            <Reveal delay={1} y={16} className="flex gap-10">
+              {[
+                { value: totalSpots, label: "Spots mapped" },
+                { value: categories, label: "Skate styles" },
+                { value: "24/7", label: "AI coaching" },
+              ].map((stat) => (
+                <div key={stat.label}>
+                  <p className="font-display text-5xl sm:text-6xl">
+                    {stat.value === undefined ? "–" : <CountUp value={stat.value} />}
+                  </p>
+                  <p className="mt-1 text-xs tracking-wider text-dim uppercase">{stat.label}</p>
+                </div>
               ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* TUTORIALS */}
-      <section className="relative min-h-[520px] overflow-hidden">
-        <img
-          src={TUTORIAL_IMAGE}
-          alt="Skateboarder practicing a trick at a skatepark"
-          className="absolute inset-0 h-full w-full object-cover object-center"
-        />
-
-        <div className="absolute inset-0 bg-[#091421]/75" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#091421]/95 via-[#101923]/55 to-transparent" />
-
-        <div className="relative z-10 mx-auto flex min-h-[520px] max-w-7xl items-center px-6 py-24">
-          <div className="max-w-3xl">
-            <p className="mb-6 text-xs font-semibold uppercase tracking-[0.3em] text-slate-300/70">
-              03 / Learn something new
-            </p>
-
-            <h2 className="font-display text-5xl font-black leading-[0.95] sm:text-6xl lg:text-7xl">
-              KEEP
-              <br />
-              PUSHING.
-              <br />
-              <span className="text-slate-400">KEEP LEARNING.</span>
-            </h2>
-
-            <p className="mt-7 max-w-lg leading-relaxed text-slate-200/75">
-              Explore skateboarding tutorials, discover new tricks,
-              and take your skills to the next level.
-            </p>
-
-            <Button
-              onClick={() => navigate("/tutorials")}
-              className="mt-8 px-7 py-3.5 text-base !bg-white !text-black hover:!bg-slate-200"
-            >
-              Explore Tutorials
-              <Icon name="arrowUpRight" className="h-4 w-4" />
-            </Button>
+            </Reveal>
+            <SpinningBadge />
           </div>
         </div>
-      </section>
+      </motion.div>
+    </section>
+  );
+}
 
+/** Two crossing marquee bands. */
+function Marquee() {
+  const row = [...STYLES, ...STYLES, ...STYLES];
+  return (
+    <div className="relative -my-4 overflow-hidden py-14" aria-hidden="true">
+      <div className="-rotate-2 bg-accent py-4 text-ink">
+        <div className="flex w-max animate-marquee">
+          {[...row, ...row].map((style, i) => (
+            <span key={i} className="flex items-center font-display text-4xl">
+              <span className="px-7">{style}</span>
+              <Icon name="sparkles" filled className="size-6" />
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 rotate-2 border-y border-line bg-ink/90 py-4 backdrop-blur-sm">
+        <div className="flex w-max animate-marquee-reverse">
+          {[...row, ...row].map((style, i) => (
+            <span key={i} className="flex items-center font-display text-4xl text-outline text-fg/50">
+              <span className="px-7">{style}</span>
+              <span className="text-accent">✦</span>
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
-      {/* AI COACH */}
-      <section className="relative overflow-hidden border-y border-white/10 bg-[#101923] py-24 lg:py-32">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-14 px-6 lg:grid-cols-2 lg:gap-20">
+/** Four feature cards with a soft hover glow. */
+function FeatureList() {
+  return (
+    <section className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-32">
+      <Reveal>
+        <p className="eyebrow mb-4">02 — Everything in one place</p>
+      </Reveal>
+      <SplitText as="h2" inView lines={["Built for", { text: "the session.", className: "text-accent" }]} className="mb-12 font-display text-5xl sm:text-6xl" />
 
-          {/* LEFT CONTENT */}
-          <div>
-            <div className="mb-7 flex items-center gap-4">
-              <span className="text-xs font-bold tracking-[0.3em] text-slate-400">
-                04
-              </span>
-              <span className="h-px w-10 bg-slate-500" />
-              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">
-                Your personal skate assistant
-              </p>
-            </div>
-
-            <h2 className="font-display text-5xl font-black leading-[0.95] sm:text-6xl lg:text-7xl">
-              GET BETTER.
-              <br />
-              <span className="text-slate-400">ONE TRICK</span>
-              <br />
-              AT A TIME.
-            </h2>
-
-            <p className="mt-7 max-w-lg text-base leading-relaxed text-slate-300/70 sm:text-lg">
-              Every skater has their own journey. Get personalized
-              training recommendations and practical advice to
-              improve your skills, build confidence, and land
-              your next trick.
-            </p>
-
-            <Button
-              onClick={() => navigate("/coach")}
-              className="mt-9 px-8 py-4 text-base !bg-white !text-black hover:!bg-slate-200"
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {FEATURES.map((f, i) => (
+          <Reveal key={f.title} delay={i * 0.08} className="h-full">
+            <Link
+              to={f.to}
+              onMouseMove={trackSpotlight}
+              className="spotlight group flex h-full flex-col rounded-2xl border border-line bg-panel p-6 transition-[border-color,transform] duration-300 hover:-translate-y-1 hover:border-line-strong"
             >
-              Meet AI Coach
-              <Icon name="arrowUpRight" className="h-4 w-4" />
-            </Button>
-          </div>
-
-          {/* RIGHT VISUAL PANEL */}
-          <div className="relative">
-            <div className="relative min-h-[390px] overflow-hidden border border-white/10 bg-[#1b2b3b] p-8 sm:p-10 lg:min-h-[440px]">
-
-              {/* Decorative background */}
-              <div className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full border border-white/[0.08]" />
-              <div className="pointer-events-none absolute -right-10 -top-14 h-60 w-60 rounded-full border border-white/[0.08]" />
-              <div className="pointer-events-none absolute -bottom-24 -left-20 h-72 w-72 rounded-full border border-white/[0.06]" />
-
-              <div className="relative flex h-full min-h-[330px] flex-col justify-between">
-
-                {/* TOP LABEL */}
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-slate-300/60">
-                    SKATEBASE / AI
-                  </span>
-
-                  <span className="border border-white/20 px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-300">
-                    Your coach
-                  </span>
-                </div>
-
-                {/* CENTRAL GRAPHIC */}
-                <div className="my-10">
-                  <div className="flex h-20 w-20 items-center justify-center rounded-full border border-slate-300/30 bg-white/[0.04]">
-                    <svg
-                      viewBox="0 0 48 48"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="h-9 w-9 text-slate-200"
-                      aria-hidden="true"
-                    >
-                      <path d="M24 5 L28 19 L43 24 L28 29 L24 43 L19 29 L5 24 L19 19 Z" />
-                      <path d="M38 5 L40 11 L46 13 L40 15 L38 21 L36 15 L30 13 L36 11 Z" />
-                    </svg>
-                  </div>
-
-                  <p className="mt-8 max-w-md font-display text-4xl font-black leading-tight sm:text-5xl">
-                    PUSH YOUR
-                    <br />
-                    <span className="text-slate-400">LIMITS.</span>
-                  </p>
-
-                  <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-300/60">
-                    Progress is personal. Make every session count.
-                  </p>
-                </div>
-
-                {/* BOTTOM LABEL */}
-                <div className="flex items-center justify-between border-t border-white/15 pt-5">
-                  <span className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
-                    Train smarter. Skate better.
-                  </span>
-
-                  <span className="text-xs font-bold tracking-widest text-white/40">
-                    04 / 05
-                  </span>
-                </div>
+              <div className="flex items-center justify-between">
+                <span className="flex size-11 items-center justify-center rounded-xl bg-accent/10 text-accent transition-colors duration-300 group-hover:bg-accent group-hover:text-ink">
+                  <Icon name={f.icon} className="size-5" />
+                </span>
+                <span className="font-mono text-xs text-mute">0{i + 1}</span>
               </div>
-            </div>
+              <h3 className="mt-10 font-display text-3xl">{f.title}</h3>
+              <p className="mt-2 flex-1 text-sm leading-relaxed text-dim">{f.body}</p>
+              <span className="mt-6 flex items-center gap-2 text-sm font-semibold text-fg/70 transition-colors group-hover:text-accent">
+                Open <Icon name="arrowRight" className="size-4 transition-transform duration-300 group-hover:translate-x-1" />
+              </span>
+            </Link>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
 
-            {/* SMALL DECORATIVE LABEL */}
-            <p className="mt-4 text-right text-[9px] uppercase tracking-[0.3em] text-slate-500">
-              Built for every level of skater
-            </p>
+function TutorialBanner() {
+  const ref = useRef(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+  const y = useTransform(scrollYProgress, [0, 1], ["-15%", "15%"]);
+
+  return (
+    <section ref={ref} className="relative isolate overflow-hidden">
+      <motion.img src={TUTORIAL_IMAGE} alt="" loading="lazy" style={{ y, scale: 1.3 }} className="absolute inset-0 -z-10 h-full w-full object-cover" />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink via-ink/85 to-ink/20" />
+      <div className="mx-auto max-w-7xl px-5 py-32 sm:px-8 lg:py-44">
+        <Reveal>
+          <p className="eyebrow mb-5">03 — Learn something new</p>
+        </Reveal>
+        <SplitText
+          as="h2"
+          inView
+          lines={["Keep pushing.", { text: "Keep learning.", className: "text-accent" }]}
+          className="max-w-3xl font-display text-6xl sm:text-8xl"
+        />
+        <Reveal delay={0.3}>
+          <p className="mt-6 max-w-md leading-relaxed text-fg/75">
+            Search any trick and save the tutorials worth rewatching before your next session.
+          </p>
+          <Magnetic className="mt-10">
+            <Button to="/tutorials" variant="light" size="lg">
+              Browse tutorials <Icon name="arrowRight" className="size-4" />
+            </Button>
+          </Magnetic>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+export default function Home() {
+  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
+  const { categories, fetchCategories } = useSpotStore();
+  const spots = useAsync(() => api.get("/spots", { params: { limit: 3 } }).then((r) => r.data), [], "Failed to load spots.");
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
+
+  return (
+    <>
+      <Hero totalSpots={spots.data?.totalSpots} categories={categories.length || undefined} />
+      <Marquee />
+
+      {/* Featured spots */}
+      <section className="mx-auto max-w-7xl px-5 pt-24 pb-8 sm:px-8 lg:pt-32">
+        <div className="mb-12 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div>
+            <Reveal>
+              <p className="eyebrow mb-4">01 — Find your ground</p>
+            </Reveal>
+            <SplitText as="h2" inView lines={["Fresh", { text: "spots.", className: "text-accent" }]} className="font-display text-6xl sm:text-7xl" />
           </div>
-
+          <Reveal delay={0.2}>
+            <Link to="/spots" className="group inline-flex items-center gap-3 font-semibold text-dim hover:text-fg">
+              View all spots
+              <span className="flex size-10 items-center justify-center rounded-full border border-line transition-all duration-300 group-hover:border-accent group-hover:bg-accent group-hover:text-ink">
+                <Icon name="arrowUpRight" className="size-4" />
+              </span>
+            </Link>
+          </Reveal>
         </div>
+
+        {spots.loading ? (
+          <SkeletonGrid count={3} />
+        ) : spots.error ? (
+          <ErrorState message={spots.error} onRetry={spots.reload} />
+        ) : spots.data.spots.length === 0 ? (
+          <EmptyState
+            icon="mapPin"
+            title="No spots yet"
+            description="Be the first to put a spot on the map."
+            action={isAuthenticated && <Button to="/spots/create">Add a spot</Button>}
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {spots.data.spots.map((spot, i) => (
+              <SpotCard key={spot.id} spot={spot} index={i} />
+            ))}
+          </div>
+        )}
       </section>
 
+      <FeatureList />
+      <TutorialBanner />
 
-      {/* FINAL CTA */}
-      <section className="bg-[#0b121b] py-28 lg:py-36">
-        <div className="mx-auto max-w-4xl px-6 text-center">
-          <p className="mb-6 text-xs font-semibold uppercase tracking-[0.3em] text-slate-400">
-            05 / The streets are yours
+      {/* Final CTA */}
+      <section className="relative isolate overflow-hidden px-5 py-32 text-center sm:px-8 lg:py-44">
+        <motion.div
+          aria-hidden="true"
+          animate={{ scale: [1, 1.15, 1], opacity: [0.5, 0.8, 0.5] }}
+          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+          className="absolute top-1/2 left-1/2 -z-10 size-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/10 blur-[120px]"
+        />
+        <Reveal>
+          <p className="eyebrow mb-6">04 — The streets are yours</p>
+        </Reveal>
+        <SplitText
+          as="h2"
+          inView
+          lines={["Go find", { text: "your line.", className: "text-accent" }]}
+          className="font-display text-[clamp(4rem,12vw,10rem)]"
+        />
+        <Reveal delay={0.3}>
+          <p className="mx-auto mt-8 max-w-md text-dim">
+            {isAuthenticated
+              ? "Log today's session or ask your coach what to work on next."
+              : "Create a free account to save spots, track sessions, and chat with your AI coach."}
           </p>
-
-          <h2 className="font-display text-5xl font-black leading-[0.95] sm:text-6xl lg:text-8xl">
-            GO FIND
-            <br />
-            <span className="text-slate-500">YOUR LINE.</span>
-          </h2>
-
-          <p className="mx-auto mt-7 max-w-xl leading-relaxed text-slate-300/65">
-            Discover new places, learn new tricks, and make every
-            session count.
-          </p>
-
-          <Button
-            onClick={() => navigate("/spots")}
-            className="mt-9 px-8 py-3.5 text-base !bg-white !text-black hover:!bg-slate-200"
-          >
-            Start Exploring
-            <Icon name="arrowUpRight" className="h-4 w-4" />
-          </Button>
-        </div>
+          <div className="mt-10 flex flex-wrap justify-center gap-3">
+            <Magnetic>
+              <Button to={isAuthenticated ? "/activities/create" : "/register"} size="lg">
+                {isAuthenticated ? "Log a session" : "Join free"} <Icon name="arrowUpRight" className="size-4" />
+              </Button>
+            </Magnetic>
+            <Magnetic>
+              <Button to={isAuthenticated ? "/coach" : "/spots"} size="lg" variant="outline">
+                {isAuthenticated ? "Ask the coach" : "Start exploring"}
+              </Button>
+            </Magnetic>
+          </div>
+        </Reveal>
       </section>
-
-    </main>
+    </>
   );
 }

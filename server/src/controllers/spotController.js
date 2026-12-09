@@ -1,70 +1,66 @@
-const { Spot, Category, Favorite, User } = require('../models');
+const { Spot, Category, Favorite, User, sequelize } = require('../models');
 const { Op } = require('sequelize');
 const { paginate } = require('../utils/helpers');
+
+const withRelations = (categoryAttrs = ['id', 'name'], creatorAttrs = ['id', 'username']) => [
+  { model: Category, attributes: categoryAttrs },
+  { model: User, as: 'creator', attributes: creatorAttrs }
+];
+
+async function ensureCategory(categoryId) {
+  if (!(await Category.findByPk(categoryId))) {
+    throw { name: 'NotFound', message: 'Category not found' };
+  }
+}
 
 class SpotController {
   static async list(req, res, next) {
     try {
-      const { search, categoryId, lat, lng, radius, page, limit } = req.query;
+      const { search, categoryId, page, limit } = req.query;
       const { currentPage, pageSize, offset } = paginate(page, limit);
+      const userId = req.loginInfo?.userId;
 
       const where = { isPublic: true };
-
       if (search) {
-        where[Op.or] = [
-          { name: { [Op.iLike]: `%${search}%` } },
-          { description: { [Op.iLike]: `%${search}%` } },
-          { address: { [Op.iLike]: `%${search}%` } }
-        ];
+        where[Op.or] = ['name', 'description', 'address'].map((field) => ({
+          [field]: { [Op.iLike]: `%${search}%` }
+        }));
       }
-
       if (categoryId && !isNaN(categoryId)) {
         where.categoryId = parseInt(categoryId);
       }
 
-      let userId = null;
-      if (req.loginInfo) {
-        userId = req.loginInfo.userId;
-      }
-
       const { count, rows: spots } = await Spot.findAndCountAll({
         where,
-        include: [
-          {
-            model: Category,
-            attributes: ['id', 'name']
-          },
-          {
-            model: User,
-            as: 'creator',
-            attributes: ['id', 'username']
-          }
-        ],
+        include: withRelations(),
         order: [['createdAt', 'DESC']],
         limit: pageSize,
         offset
       });
 
-      let favoriteSpotIds = new Set();
-      if (userId) {
-        const favorites = await Favorite.findAll({
-          where: { userId },
-          attributes: ['spotId']
-        });
-        favoriteSpotIds = new Set(favorites.map(f => f.spotId));
-      }
+      const spotIds = spots.map((s) => s.id);
+      const [counts, mine] = await Promise.all([
+        Favorite.findAll({
+          where: { spotId: spotIds },
+          attributes: ['spotId', [sequelize.fn('COUNT', sequelize.col('userId')), 'total']],
+          group: ['spotId'],
+          raw: true
+        }),
+        userId ? Favorite.findAll({ where: { userId, spotId: spotIds }, attributes: ['spotId'] }) : []
+      ]);
 
-      const spotsWithFavorites = spots.map(spot => ({
-        ...spot.toJSON(),
-        isFavorited: favoriteSpotIds.has(spot.id),
-        favoriteCount: spot.Favorites ? spot.Favorites.length : 0
-      }));
+      const countBySpot = new Map(counts.map((c) => [c.spotId, Number(c.total)]));
+      const favoritedIds = new Set(mine.map((f) => f.spotId));
 
       res.status(200).json({
         totalSpots: count,
         totalPages: Math.ceil(count / pageSize),
         currentPage,
-        spots: spotsWithFavorites
+        spots: spots.map((spot) => ({
+          ...spot.toJSON(),
+          isFavorited: favoritedIds.has(spot.id),
+          favoriteCount: countBySpot.get(spot.id) || 0
+        }))
       });
     } catch (err) {
       next(err);
@@ -74,43 +70,23 @@ class SpotController {
   static async getById(req, res, next) {
     try {
       const { id } = req.params;
-      let userId = null;
-      if (req.loginInfo) {
-        userId = req.loginInfo.userId;
-      }
+      const userId = req.loginInfo?.userId;
 
       const spot = await Spot.findByPk(id, {
-        include: [
-          {
-            model: Category,
-            attributes: ['id', 'name', 'description']
-          },
-          {
-            model: User,
-            as: 'creator',
-            attributes: ['id', 'username', 'avatarUrl']
-          }
-        ]
+        include: withRelations(['id', 'name', 'description'], ['id', 'username', 'avatarUrl'])
       });
 
       if (!spot) {
         throw { name: 'NotFound', message: 'Spot not found' };
       }
 
-      let isFavorited = false;
-      if (userId) {
-        const favorite = await Favorite.findOne({ where: { userId, spotId: id } });
-        isFavorited = !!favorite;
-      }
-
-      const favoriteCount = await Favorite.count({ where: { spotId: id } });
+      const [favorite, favoriteCount] = await Promise.all([
+        userId ? Favorite.findOne({ where: { userId, spotId: id } }) : null,
+        Favorite.count({ where: { spotId: id } })
+      ]);
 
       res.status(200).json({
-        spot: {
-          ...spot.toJSON(),
-          isFavorited,
-          favoriteCount
-        }
+        spot: { ...spot.toJSON(), isFavorited: !!favorite, favoriteCount }
       });
     } catch (err) {
       next(err);
@@ -120,12 +96,8 @@ class SpotController {
   static async create(req, res, next) {
     try {
       const { name, description, latitude, longitude, address, categoryId, imageUrl } = req.body;
-      const userId = req.loginInfo.userId;
 
-      const category = await Category.findByPk(categoryId);
-      if (!category) {
-        throw { name: 'NotFound', message: 'Category not found' };
-      }
+      await ensureCategory(categoryId);
 
       const spot = await Spot.create({
         name,
@@ -135,20 +107,13 @@ class SpotController {
         address,
         categoryId,
         imageUrl,
-        createdBy: userId,
+        createdBy: req.loginInfo.userId,
         isPublic: true
-      });
-
-      const createdSpot = await Spot.findByPk(spot.id, {
-        include: [
-          { model: Category, attributes: ['id', 'name'] },
-          { model: User, as: 'creator', attributes: ['id', 'username'] }
-        ]
       });
 
       res.status(201).json({
         message: 'Spot created successfully',
-        spot: createdSpot
+        spot: await Spot.findByPk(spot.id, { include: withRelations() })
       });
     } catch (err) {
       next(err);
@@ -157,17 +122,10 @@ class SpotController {
 
   static async update(req, res, next) {
     try {
-      const { id } = req.params;
       const { name, description, latitude, longitude, address, categoryId, imageUrl } = req.body;
-
       const spot = req.resource;
 
-      if (categoryId) {
-        const category = await Category.findByPk(categoryId);
-        if (!category) {
-          throw { name: 'NotFound', message: 'Category not found' };
-        }
-      }
+      if (categoryId) await ensureCategory(categoryId);
 
       await spot.update({
         name: name ?? spot.name,
@@ -179,16 +137,9 @@ class SpotController {
         imageUrl: imageUrl ?? spot.imageUrl
       });
 
-      const updatedSpot = await Spot.findByPk(spot.id, {
-        include: [
-          { model: Category, attributes: ['id', 'name'] },
-          { model: User, as: 'creator', attributes: ['id', 'username'] }
-        ]
-      });
-
       res.status(200).json({
         message: 'Spot updated successfully',
-        spot: updatedSpot
+        spot: await Spot.findByPk(spot.id, { include: withRelations() })
       });
     } catch (err) {
       next(err);
@@ -197,12 +148,8 @@ class SpotController {
 
   static async delete(req, res, next) {
     try {
-      const spot = req.resource;
-      await spot.destroy();
-
-      res.status(200).json({
-        message: 'Spot deleted successfully'
-      });
+      await req.resource.destroy();
+      res.status(200).json({ message: 'Spot deleted successfully' });
     } catch (err) {
       next(err);
     }

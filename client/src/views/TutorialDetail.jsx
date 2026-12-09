@@ -1,73 +1,89 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import api from "@/lib/api";
+import useAsync from "@/hooks/useAsync";
+import useAuthStore from "@/store/authStore";
+import useFavoriteStore from "@/store/favoriteStore";
+import { formatDate } from "@/lib/helpers";
 import Button from "@/components/Button";
+import Icon from "@/components/Icon";
+import { BackLink, ErrorState, Page } from "@/components/Page";
+
+// YouTube returns ISO-8601 durations ("PT4M13S").
+function isoToSeconds(iso = "") {
+  const [, h = 0, m = 0, s = 0] = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/) || [];
+  return Number(h) * 3600 + Number(m) * 60 + Number(s) || null;
+}
 
 export default function TutorialDetail() {
-  const [video, setVideo] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const { videoId } = useParams();
-  const navigate = useNavigate();
+  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
+  const saved = useFavoriteStore((s) => s.isVideoSaved(videoId));
+  const pending = useFavoriteStore((s) => Boolean(s.pending[`video:${videoId}`]));
+  const toggleVideo = useFavoriteStore((s) => s.toggleVideo);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        setLoading(true);
-        const { data } = await api.get(`/tutorials/${videoId}`);
-        setVideo(data.video || null);
-      } catch (err) {
-        setError(err.response?.data?.message || "Video not found.");
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [videoId]);
-
-  if (loading) return (
-    <div className="min-h-screen bg-skate-bg flex items-center justify-center"><div className="h-40 w-40 rounded-2xl border border-skate-border bg-skate-surface-2 animate-pulse" /></div>
-  );
-  if (error) return (
-    <div className="min-h-screen bg-skate-bg flex items-center justify-center p-6">
-      <div className="text-center rounded-xl border border-skate-border bg-skate-surface p-8">
-        <p className="text-text-secondary mb-4">{error}</p>
-        <Button onClick={() => navigate("/tutorials")}>Back to tutorials</Button>
-      </div>
-    </div>
+  const { data: video, error, reload } = useAsync(
+    () => api.get(`/tutorials/${videoId}`).then((r) => r.data.video),
+    [videoId],
+    "Couldn't load this video.",
   );
 
   return (
-    <div className="min-h-screen bg-skate-bg px-6 py-8">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-6 flex items-center gap-2">
-          <a href="/tutorials" className="text-sm font-medium text-slate-300 hover:text-white">
-            ← Back to tutorials
-          </a>
+    <Page width="max-w-5xl">
+      <BackLink to="/tutorials">All tutorials</BackLink>
+
+      {/* The player only needs the id, so it starts loading before the details arrive. */}
+      <div className="aspect-video overflow-hidden rounded-2xl border border-line bg-panel">
+        <iframe
+          title={video?.title || "Tutorial video"}
+          src={`https://www.youtube.com/embed/${videoId}?rel=0`}
+          className="h-full w-full"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
+
+      {error ? (
+        <div className="mt-8">
+          <ErrorState message={error} onRetry={reload} />
         </div>
-        <div className="rounded-2xl border border-skate-border bg-skate-surface overflow-hidden shadow-lg mb-6">
-          <div className="relative h-[640px] w-full overflow-hidden">
-            <iframe
-              title={video.title}
-              src={`https://www.youtube.com/embed/${video.videoId}`}
-              className="w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              loading="lazy"
-            />
+      ) : !video ? (
+        <div className="mt-8 space-y-3">
+          <div className="h-8 w-2/3 animate-pulse rounded bg-panel" />
+          <div className="h-4 w-1/3 animate-pulse rounded bg-panel" />
+        </div>
+      ) : (
+        <div className="mt-8 flex flex-col gap-8 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{video.title}</h1>
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-dim">
+              <span className="font-semibold text-fg">{video.channelName}</span>
+              {video.viewCount && (
+                <span className="flex items-center gap-1.5">
+                  <Icon name="eye" className="size-4" /> {Number(video.viewCount).toLocaleString()} views
+                </span>
+              )}
+              <span className="flex items-center gap-1.5">
+                <Icon name="calendar" className="size-4" /> {formatDate(video.publishedAt)}
+              </span>
+            </div>
+          </div>
+          <div className="flex shrink-0 gap-3">
+            {isAuthenticated && (
+              <Button
+                variant={saved ? "primary" : "outline"}
+                loading={pending}
+                onClick={() => toggleVideo({ ...video, durationSeconds: isoToSeconds(video.duration) })}
+              >
+                {!pending && <Icon name="heart" filled={saved} className="size-4" />}
+                {saved ? "Saved" : "Save"}
+              </Button>
+            )}
+            <Button variant="ghost" href={video.url}>
+              YouTube <Icon name="external" className="size-4" />
+            </Button>
           </div>
         </div>
-        <h1 className="font-display text-2xl font-bold text-text mb-2">{video.title}</h1>
-        <p className="text-text-secondary text-sm mb-6">{video.channelName}</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm text-text-secondary border-t border-skate-border/50 pt-5">
-          <p className="flex items-center gap-2">Published {new Date(video.publishedAt).toLocaleDateString()}</p>
-          {video.viewCount && <p className="flex items-center gap-2 text-right">{Number(video.viewCount).toLocaleString()} views</p>}
-        </div>
-        <div className="mt-6">
-          <a href={video.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-slate-200 px-5 py-2.5 text-sm font-bold text-[#17232e] hover:bg-white transition-colors">
-            Open on YouTube
-          </a>
-        </div>
-      </div>
-    </div>
+      )}
+    </Page>
   );
 }

@@ -1,126 +1,81 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
-import authStore from "@/store/authStore";
-import { useFavorites } from "@/store/FavoritesContext";
-import Icon from "@/components/Icon";
+import { motion } from "motion/react";
+import useFavoriteStore from "@/store/favoriteStore";
 import Button from "@/components/Button";
 import SpotCard from "@/components/SpotCard";
+import VideoCard from "@/components/VideoCard";
+import { EmptyState, ErrorState, Page, PageHeader, SkeletonGrid } from "@/components/Page";
 
 export default function Favorites() {
-  const { favoriteSpots, favoriteTutorials, loading, error, fetchFavorites, removeTutorial } = useFavorites();
-  const [filter, setFilter] = useState("all");
-  const user = authStore.getUser();
+  const { spots, videos, status, error, fetchFavorites } = useFavoriteStore();
+  const [tab, setTab] = useState("spots");
 
   useEffect(() => {
     fetchFavorites();
   }, [fetchFavorites]);
 
-  const spots = favoriteSpots;
-  const tutorials = favoriteTutorials;
-
-  const showSpots = filter === "all" || filter === "spots";
-  const showTutorials = filter === "all" || filter === "tutorials";
-  const isEmpty =
-    (showSpots && spots.length === 0) && (showTutorials && tutorials.length === 0);
+  const tabs = [
+    { key: "spots", label: "Spots", count: spots.length },
+    { key: "videos", label: "Tutorials", count: videos.length },
+  ];
+  const loading = status === "loading" && spots.length + videos.length === 0;
 
   return (
-    <div className="min-h-screen bg-skate-bg">
-      <div className="mx-auto max-w-7xl px-6 py-8">
-        <div className="flex items-center gap-2 mb-8">
-          <Link to="/" className="text-sm font-medium text-skate-accent hover:text-skate-accent-hover">
-            <Icon name="chevronLeft" className="w-4 h-4" /> Back
-          </Link>
-        </div>
-        <h1 className="font-display text-4xl font-bold text-text mb-2">Favorites</h1>
-        <p className="text-text-muted text-sm mb-6">Your saved skate spots and tutorials.</p>
+    <Page>
+      <PageHeader eyebrow="Your collection" title="Favorites" description="Spots and tutorials you've saved for later." />
 
-        <div className="flex gap-2 mb-8">
-          {[
-            { key: "all", label: "All" },
-            { key: "spots", label: "Spots" },
-            { key: "tutorials", label: "Videos" },
-          ].map((f) => (
-            <button
-              key={f.key}
-              onClick={() => setFilter(f.key)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium border ${filter === f.key ? "border-skate-accent bg-skate-accent text-white" : "border-skate-border text-text-secondary hover:bg-skate-surface-2"}`}
-            >
-              {f.label}
-            </button>
+      <div className="mb-10 flex gap-1 border-b border-line" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={`relative flex items-center gap-2 px-4 pb-3 text-sm font-semibold transition-colors ${tab === t.key ? "text-fg" : "text-dim hover:text-fg"}`}
+          >
+            {tab === t.key && (
+              <motion.span layoutId="fav-tab" className="absolute inset-x-0 -bottom-px h-0.5 bg-accent" transition={{ type: "spring", stiffness: 400, damping: 34 }} />
+            )}
+            {t.label}
+            <span className="rounded-full bg-panel-2 px-2 py-0.5 text-xs tabular-nums text-dim">{t.count}</span>
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <SkeletonGrid count={3} />
+      ) : status === "error" ? (
+        <ErrorState message={error} onRetry={fetchFavorites} />
+      ) : tab === "spots" ? (
+        spots.length === 0 ? (
+          <EmptyState
+            icon="heart"
+            title="No saved spots"
+            description="Tap the heart on any spot to keep it here."
+            action={<Button to="/spots">Browse spots</Button>}
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {spots.map((spot, i) => (
+              <SpotCard key={spot.id} spot={spot} index={i} />
+            ))}
+          </div>
+        )
+      ) : videos.length === 0 ? (
+        <EmptyState
+          icon="play"
+          title="No saved tutorials"
+          description="Save tutorials to build your own trick library."
+          action={<Button to="/tutorials">Find tutorials</Button>}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          {videos.map((video, i) => (
+            <VideoCard key={video.videoId} video={video} index={i} />
           ))}
         </div>
-
-        {loading ? (
-          <div className="text-center py-20 rounded-xl border border-skate-border bg-skate-surface p-6">
-            <p className="text-text-muted">Loading favorites...</p>
-          </div>
-        ) : error ? (
-          <div className="text-center py-20 rounded-xl border border-skate-border bg-skate-surface p-6">
-            <p className="text-text-secondary mb-4">{error}</p>
-            <Button onClick={() => fetchFavorites()}>Try again</Button>
-          </div>
-        ) : isEmpty ? (
-          <div className="text-center py-20 rounded-xl border border-skate-border bg-skate-surface p-6">
-            <p className="text-text-muted">No favorites yet.</p>
-          </div>
-        ) : (
-          <div className="space-y-10">
-            {showSpots && spots.length > 0 && (
-              <div>
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-text-muted mb-4">Spots</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {spots.map((spot) => (
-                    <SpotCard
-                      key={spot.id}
-                      spot={{ ...spot, isFavorited: true }}
-                      currentUserId={user?.id}
-                      onFavoriteChange={() => fetchFavorites()}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {showTutorials && tutorials.length > 0 && (
-              <div>
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-text-muted mb-4">Videos</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {tutorials.map((t) => (
-                    <div key={t.videoId} className="group relative block rounded-xl overflow-hidden border border-skate-border bg-skate-surface hover:border-skate-accent/50 transition-all hover:-translate-y-1">
-                      <a href={t.videoUrl} target="_blank" rel="noopener noreferrer">
-                        <div className="relative aspect-video overflow-hidden">
-                          {t.thumbnailUrl ? (
-                            <img src={t.thumbnailUrl} alt={t.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full bg-skate-surface-2" />
-                          )}
-                          {t.duration ? (
-                            <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                              {Math.floor(t.duration / 60)}:{String(t.duration % 60).padStart(2, "0")}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="p-4">
-                          <h3 className="font-semibold text-text text-sm line-clamp-2 group-hover:text-skate-accent transition-colors">{t.title}</h3>
-                          {t.channelTitle && <p className="text-xs text-text-muted mt-2">{t.channelTitle}</p>}
-                        </div>
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => removeTutorial(t.videoId)}
-                        className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 backdrop-blur-sm hover:bg-black/80"
-                        aria-label="Remove tutorial favorite"
-                      >
-                        <Icon name="heart" className="w-5 h-5 text-skate-accent" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </Page>
   );
 }

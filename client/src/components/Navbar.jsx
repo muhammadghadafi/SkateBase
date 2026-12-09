@@ -1,349 +1,195 @@
-import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
-import authStore from "@/store/authStore";
-import { useFavorites } from "@/store/FavoritesContext";
-import { resolveAvatarUrl } from "@/lib/helpers";
+import { useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router";
+import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
+import useAuthStore from "@/store/authStore";
+import { toast } from "@/lib/toast";
+import Logo from "./Logo";
 import Icon from "./Icon";
+import Avatar from "./Avatar";
+import Button from "./Button";
 
-function SkateboardLogo() {
-  return (
-    <svg
-      viewBox="0 0 64 64"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-7 w-7"
-      aria-hidden="true"
-    >
-      {/* Skateboard deck */}
-      <path
-        d="M9 25 Q32 17 55 25"
-        stroke="currentColor"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-      />
+import { EASE } from "@/lib/motion";
 
-      {/* Truck and axle */}
-      <path
-        d="M19 25 L19 34 M45 25 L45 34 M14 34 H24 M40 34 H50"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+const PUBLIC_LINKS = [
+  { to: "/spots", label: "Spots" },
+  { to: "/tutorials", label: "Tutorials" },
+];
 
-      {/* Wheels */}
-      <circle
-        cx="19"
-        cy="41"
-        r="4"
-        stroke="currentColor"
-        strokeWidth="2.4"
-      />
-      <circle
-        cx="45"
-        cy="41"
-        r="4"
-        stroke="currentColor"
-        strokeWidth="2.4"
-      />
-    </svg>
-  );
-}
+const MEMBER_LINKS = [
+  { to: "/coach", label: "AI Coach" },
+  { to: "/activities", label: "Sessions" },
+];
 
 export default function Navbar() {
-  const [menuOpen, setMenuOpen] = useState(false);
-
+  const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const user = useAuthStore((s) => s.user);
+  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
+  const logout = useAuthStore((s) => s.logout);
   const navigate = useNavigate();
-  const location = useLocation();
+  const { pathname } = useLocation();
+  const { scrollY } = useScroll();
 
-  const { clear: clearFavorites } = useFavorites();
-  const [avatarFailed, setAvatarFailed] = useState(false);
-  const user = authStore.getUser();
-  const isAuthenticated = authStore.isAuthenticated();
+  // Slide away while scrolling down, come back on the way up.
+  useMotionValueEvent(scrollY, "change", (y) => {
+    const previous = scrollY.getPrevious() ?? 0;
+    setHidden(y > previous && y > 200 && !open);
+    setScrolled(y > 20);
+  });
 
-  useEffect(() => {
-    (async () => setAvatarFailed(false))();
-  }, [user?.avatarUrl]);
+  const links = isAuthenticated ? [...PUBLIC_LINKS, ...MEMBER_LINKS] : PUBLIC_LINKS;
+  const mobileLinks = [...links, ...(isAuthenticated ? [{ to: "/favorites", label: "Favorites" }] : [])];
+  const close = () => setOpen(false);
+  const name = user?.displayName || user?.username;
+  const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);
 
-  const navLinks = [
-    { path: "/", label: "Home" },
-    { path: "/spots", label: "Spots" },
-    { path: "/tutorials", label: "Tutorials" },
-    ...(isAuthenticated ? [{ path: "/coach", label: "AI Coach" }] : []),
-  ];
-
-  const isActive = (path) =>
-    path === "/"
-      ? location.pathname === "/"
-      : location.pathname === path ||
-      location.pathname.startsWith(`${path}/`);
-
-  const closeMenu = () => setMenuOpen(false);
-
-  const handleNavigate = (path) => {
-    closeMenu();
-    navigate(path);
-  };
-
-  const handleLogout = () => {
-    authStore.clear();
-    clearFavorites();
-    closeMenu();
+  function handleLogout() {
+    logout();
+    close();
+    toast({ text: "Signed out. See you on the next session." });
     navigate("/");
-  };
+  }
 
   return (
-
-    <header
-      className="sticky top-0 z-50 w-full border-b border-slate-300/15 text-white shadow-[0_8px_30px_rgba(0,0,0,0.3)] backdrop-blur-2xl"
-      style={{
-        backgroundColor: "rgba(27, 43, 59, 0.94)",
-        backgroundImage: `
-      linear-gradient(
-        135deg,
-        rgba(27, 43, 59, 0.94),
-        rgba(13, 17, 23, 0.92)
-      ),
-      url("https://www.transparenttextures.com/patterns/asfalt-light.png")
-    `,
-        backgroundRepeat: "repeat",
-        backgroundSize: "auto, 200px 200px",
-      }}
+    <motion.header
+      animate={{ y: hidden ? "-100%" : "0%" }}
+      transition={{ duration: 0.35, ease: EASE }}
+      className={`sticky top-0 z-50 border-b transition-colors duration-300 ${
+        scrolled || open ? "border-line/70 bg-ink/75 backdrop-blur-xl" : "border-transparent bg-transparent"
+      }`}
     >
+      <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-5 sm:px-8" aria-label="Main">
+        <Logo onClick={close} />
 
-      <nav
-        className="mx-auto max-w-[1600px] px-5 sm:px-8 lg:px-12"
-        aria-label="Main navigation"
-      >
-        <div className="grid h-[68px] grid-cols-[1fr_auto_1fr] items-center md:h-[72px]">
-
-          {/* BRAND */}
-          <Link
-            to="/"
-            onClick={closeMenu}
-            aria-label="SkateBase Home"
-            className="group flex w-fit items-center gap-2.5"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-400/40 bg-slate-400/[0.04] text-slate-100 transition-all duration-300 group-hover:border-slate-200 group-hover:bg-slate-200 group-hover:text-[#101923]">
-              <SkateboardLogo />
-            </span>
-
-            <span className="flex flex-col leading-none">
-              <span className="text-[19px] font-black tracking-[-0.055em] text-white sm:text-[21px]">
-                SKATEBASE
-              </span>
-
-              <span className="mt-1.5 hidden text-[8px] font-semibold uppercase tracking-[0.2em] text-slate-400 sm:block">
-                Discover · Learn · Skate
-              </span>
-            </span>
-          </Link>
-
-          {/* DESKTOP NAVIGATION */}
-          <div className="hidden h-full items-center justify-center gap-1 md:flex">
-            {navLinks.map((link) => (
-              <Link
-                key={link.path}
-                to={link.path}
-                className={`relative flex h-9 items-center justify-center px-4 text-[12px] font-semibold tracking-wide transition-all duration-200 lg:px-5 ${isActive(link.path)
-                  ? "bg-slate-300/[0.12] text-white"
-                  : "text-white/50 hover:bg-white/[0.05] hover:text-white"
-                  }`}
-              >
-                {link.label}
-
-                {isActive(link.path) && (
-                  <span className="absolute bottom-0 left-4 right-4 h-[2px] bg-slate-300 lg:left-5 lg:right-5" />
-                )}
-              </Link>
-            ))}
-          </div>
-
-          {/* DESKTOP ACTIONS */}
-          <div className="hidden items-center justify-end gap-4 md:flex">
-            {isAuthenticated ? (
-              <>
-                <Link
-                  to="/favorites"
-                  className={`flex items-center gap-2 text-xs font-semibold transition-colors ${isActive("/favorites")
-                    ? "text-white"
-                    : "text-white/50 hover:text-white"
-                    }`}
-                >
-                  <Icon name="heart" className="h-4 w-4" />
-                  <span>Favorites</span>
-                </Link>
-
-                <span className="h-5 w-px bg-white/15" />
-
-                <button
-                  type="button"
-                  onClick={() => handleNavigate("/profile")}
-                  aria-label="Open profile"
-                  className="rounded-full transition-opacity hover:opacity-75"
-                >
-                  {user?.avatarUrl && !avatarFailed ? (
-                    <img
-                      src={resolveAvatarUrl(user.avatarUrl)}
-                      alt="Profile"
-                      referrerPolicy="no-referrer"
-onError={() => setAvatarFailed(true)}
-                      className="h-8 w-8 rounded-full border border-slate-400/40 object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-400/40 text-slate-300">
-                      <Icon name="user" className="h-4 w-4" />
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/45 transition-colors hover:text-white"
-                >
-                  Logout
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleNavigate("/login")}
-                className="group flex items-center gap-4 border border-slate-400/50 px-5 py-2.5 text-[11px] font-bold uppercase tracking-[0.13em] text-white transition-all duration-200 hover:border-slate-200 hover:bg-slate-200 hover:text-[#101923]"
-              >
-                <span>Sign In</span>
-                <Icon
-                  name="arrowUpRight"
-                  className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-                />
-              </button>
-            )}
-          </div>
-
-          {/* MOBILE ACTIONS */}
-          <div className="col-start-3 flex items-center justify-end gap-3 md:hidden">
-            {isAuthenticated && (
-              <button
-                type="button"
-                onClick={() => handleNavigate("/profile")}
-                aria-label="Open profile"
-              >
-                {user?.avatarUrl && !avatarFailed ? (
-                  <img
-                    src={resolveAvatarUrl(user.avatarUrl)}
-                    alt="Profile"
-                    referrerPolicy="no-referrer"
-onError={() => setAvatarFailed(true)}
-                    className="h-8 w-8 rounded-full border border-slate-400/40 object-cover"
-                  />
-                ) : (
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-400/40 text-slate-300">
-                    <Icon name="user" className="h-4 w-4" />
-                  </span>
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              aria-label={menuOpen ? "Close menu" : "Open menu"}
-              aria-expanded={menuOpen}
-              aria-controls="mobile-navigation"
-              className="flex h-9 w-9 items-center justify-center border border-white/15 text-white transition-colors hover:bg-white/10"
+        <div className="hidden items-center rounded-full border border-line/80 bg-panel/60 p-1 backdrop-blur-md md:flex">
+          {links.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              className={`relative isolate rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                isActive(link.to) ? "text-ink" : "text-dim hover:text-fg"
+              }`}
             >
-              <Icon
-                name={menuOpen ? "x" : "menu"}
-                className="h-5 w-5"
-              />
-            </button>
-          </div>
+              {isActive(link.to) && (
+                <motion.span
+                  layoutId="nav-pill"
+                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  className="absolute inset-0 -z-10 rounded-full bg-accent"
+                />
+              )}
+              {link.label}
+            </NavLink>
+          ))}
         </div>
+
+        <div className="hidden items-center gap-1.5 md:flex">
+          {isAuthenticated ? (
+            <>
+              <NavLink
+                to="/favorites"
+                aria-label="Favorites"
+                className={({ isActive: active }) =>
+                  `flex size-10 items-center justify-center rounded-full transition-colors hover:bg-white/5 ${active ? "text-accent" : "text-dim hover:text-fg"}`
+                }
+              >
+                <Icon name="heart" />
+              </NavLink>
+              <NavLink to="/profile" className="flex items-center gap-2.5 rounded-full py-1 pr-3 pl-1 transition-colors hover:bg-white/5">
+                <Avatar src={user?.avatarUrl} name={name} className="size-8 text-[11px]" />
+                <span className="max-w-32 truncate text-sm font-medium">{name}</span>
+              </NavLink>
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Sign out"
+                className="flex size-10 items-center justify-center rounded-full text-dim transition-colors hover:bg-white/5 hover:text-fg"
+              >
+                <Icon name="logOut" className="size-[18px]" />
+              </button>
+            </>
+          ) : (
+            <>
+              <Button to="/login" variant="ghost" size="sm">
+                Sign in
+              </Button>
+              <Button to="/register" size="sm">
+                Join free
+              </Button>
+            </>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-label={open ? "Close menu" : "Open menu"}
+          aria-expanded={open}
+          className="relative flex size-10 items-center justify-center rounded-full border border-line md:hidden"
+        >
+          <span className={`absolute h-0.5 w-4 rounded bg-fg transition-transform duration-300 ${open ? "rotate-45" : "-translate-y-1"}`} />
+          <span className={`absolute h-0.5 w-4 rounded bg-fg transition-transform duration-300 ${open ? "-rotate-45" : "translate-y-1"}`} />
+        </button>
       </nav>
 
-      {/* MOBILE NAVIGATION */}
-      <div
-        id="mobile-navigation"
-        className={`grid overflow-hidden border-t border-white/10 bg-[#0d1117] transition-[grid-template-rows,opacity] duration-300 md:hidden ${menuOpen
-          ? "grid-rows-[1fr] opacity-100"
-          : "grid-rows-[0fr] border-t-transparent opacity-0"
-          }`}
-        aria-hidden={!menuOpen}
-      >
-        <div className="overflow-hidden">
-          <div className="px-6 pb-6 pt-4">
-            <p className="mb-4 text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-500">
-              Navigation
-            </p>
-
-            {navLinks.map((link, index) => (
-              <Link
-                key={link.path}
-                to={link.path}
-                onClick={closeMenu}
-                tabIndex={menuOpen ? 0 : -1}
-                className={`flex items-center justify-between border-b border-white/[0.08] py-4 text-sm font-semibold transition-colors ${isActive(link.path)
-                  ? "text-white"
-                  : "text-white/50 hover:text-white"
-                  }`}
-              >
-                <span className="flex items-center gap-4">
-                  <span className="w-5 text-[10px] text-slate-500">
-                    0{index + 1}
-                  </span>
-                  {link.label}
-                </span>
-
-                {isActive(link.path) && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
-                )}
-              </Link>
-            ))}
-
-            {isAuthenticated && (
-              <Link
-                to="/favorites"
-                onClick={closeMenu}
-                tabIndex={menuOpen ? 0 : -1}
-                className="flex items-center gap-4 border-b border-white/[0.08] py-4 text-sm font-semibold text-white/60 hover:text-white"
-              >
-                <Icon name="heart" className="ml-1 h-4 w-4" />
-                Favorites
-              </Link>
-            )}
-
-            <div className="mt-5">
-              {isAuthenticated ? (
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="flex w-full items-center justify-between py-3 text-sm font-semibold text-white/55 transition-colors hover:text-white"
-                >
-                  <span>Sign Out</span>
-                  <Icon name="logOut" className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleNavigate("/login")}
-                  tabIndex={menuOpen ? 0 : -1}
-                  className="group flex w-full items-center justify-between border border-slate-400/40 px-5 py-3.5 text-xs font-bold uppercase tracking-[0.15em] text-white transition-colors hover:bg-slate-200 hover:text-[#101923]"
-                >
-                  <span>Sign In</span>
-                  <Icon name="arrowUpRight" className="h-4 w-4" />
-                </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.4, ease: EASE }}
+            className="overflow-hidden border-t border-line bg-ink md:hidden"
+          >
+            <div className="px-5 pt-4 pb-6">
+              {isAuthenticated && (
+                <NavLink to="/profile" onClick={close} className="mb-4 flex items-center gap-3 rounded-xl bg-panel p-3">
+                  <Avatar src={user?.avatarUrl} name={name} className="size-10 text-xs" />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{name}</p>
+                    <p className="truncate text-xs text-mute">{user?.email}</p>
+                  </div>
+                </NavLink>
               )}
+              {mobileLinks.map((link, i) => (
+                <motion.div
+                  key={link.to}
+                  initial={{ opacity: 0, x: -24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.05 + i * 0.05, duration: 0.4, ease: EASE }}
+                >
+                  <NavLink
+                    to={link.to}
+                    onClick={close}
+                    className={`flex items-center justify-between border-b border-line py-3.5 font-display text-4xl transition-colors ${
+                      isActive(link.to) ? "text-accent" : "text-fg"
+                    }`}
+                  >
+                    {link.label}
+                    <Icon name="arrowUpRight" className="size-5 text-mute" />
+                  </NavLink>
+                </motion.div>
+              ))}
+              <div className="mt-6 flex gap-3">
+                {isAuthenticated ? (
+                  <Button variant="outline" onClick={handleLogout} className="w-full">
+                    <Icon name="logOut" className="size-4" /> Sign out
+                  </Button>
+                ) : (
+                  <>
+                    <Button to="/login" variant="outline" onClick={close} className="flex-1">
+                      Sign in
+                    </Button>
+                    <Button to="/register" onClick={close} className="flex-1">
+                      Join free
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
-
-            <div className="mt-6 flex items-center gap-2">
-              <SkateboardLogo />
-              <span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-                Discover · Learn · Skate
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </header>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.header>
   );
 }

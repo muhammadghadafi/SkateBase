@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { motion } from "motion/react";
-import { SplitText } from "@/components/Motion";
-import api, { errorMessage } from "@/lib/api";
-import useAsync from "@/hooks/useAsync";
-import useAuthStore from "@/store/authStore";
-import { toast } from "@/lib/toast";
-import { formatDate } from "@/lib/helpers";
-import Icon from "@/components/Icon";
-import Avatar from "@/components/Avatar";
-import { LogoMark } from "@/components/Logo";
+import { SplitText } from "../components/Motion";
+import api, { errorMessage } from "../helpers/api";
+import useAuth from "../stores/useAuth";
+import { toast } from "../helpers/toast";
+import { formatDate } from "../helpers/helpers";
+import Icon from "../components/Icon";
+import Avatar from "../components/Avatar";
+import { LogoMark } from "../components/Logo";
 
 const SUGGESTIONS = [
   "Build me a 3-day plan to land my first kickflip",
@@ -115,7 +114,7 @@ function Message({ message, user }) {
 }
 
 export default function AICoach() {
-  const user = useAuthStore((s) => s.user);
+  const user = useAuth((state) => state.user);
   const [messages, setMessages] = useState([]);
   const [conversationId, setConversationId] = useState(null);
   const [input, setInput] = useState("");
@@ -124,7 +123,25 @@ export default function AICoach() {
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
 
-  const history = useAsync(() => api.get("/conversations").then((r) => r.data.conversations || []), []);
+  const [conversations, setConversations] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+
+  // List riwayat chat di sidebar
+  async function fetchConversations() {
+    try {
+      const { data } = await api.get("/conversations");
+
+      setConversations(data.conversations || []);
+    } catch {
+      // riwayat cuma pelengkap, chat tetap bisa dipakai
+    } finally {
+      setLoadingHistory(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchConversations();
+  }, []); // fetch sekali saat halaman dibuka
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -154,7 +171,7 @@ export default function AICoach() {
       });
       setConversationId(data.conversationId);
       setMessages((list) => [...list, { role: "assistant", content: data.reply }]);
-      history.reload();
+      fetchConversations();
     } catch (err) {
       setMessages(previous);
       setInput(content);
@@ -187,14 +204,13 @@ export default function AICoach() {
     if (!window.confirm("Delete this conversation?")) return;
     try {
       await api.delete(`/conversations/${id}`);
-      history.setData((list) => list.filter((c) => c.id !== id));
+      setConversations((list) => list.filter((c) => c.id !== id));
       if (id === conversationId) newChat();
     } catch (err) {
       toast({ text: errorMessage(err, "Couldn't delete the chat."), type: "error" });
     }
   }
 
-  const conversations = history.data || [];
   const firstName = (user?.displayName || user?.username || "skater").split(" ")[0];
 
   return (
@@ -214,7 +230,7 @@ export default function AICoach() {
         </div>
         <p className="eyebrow px-5 pt-2 pb-3">History</p>
         <div className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
-          {history.loading && conversations.length === 0 ? (
+          {loadingHistory && conversations.length === 0 ? (
             [1, 2, 3].map((i) => <div key={i} className="mx-2 my-2 h-10 animate-pulse rounded-lg bg-panel" />)
           ) : conversations.length === 0 ? (
             <p className="px-3 text-sm text-mute">Your chats will appear here.</p>

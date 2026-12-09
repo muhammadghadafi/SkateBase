@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
-import useAuthStore from "@/store/authStore";
-import { toast } from "@/lib/toast";
+import useAuth from "../stores/useAuth";
+import { socketContext } from "../contexts/initialContext";
+import { toast } from "../helpers/toast";
 import Logo from "./Logo";
 import Icon from "./Icon";
 import Avatar from "./Avatar";
 import Button from "./Button";
 
-import { EASE } from "@/lib/motion";
+import { EASE } from "../helpers/motion";
 
 const PUBLIC_LINKS = [
   { to: "/spots", label: "Spots" },
@@ -18,15 +19,32 @@ const PUBLIC_LINKS = [
 const MEMBER_LINKS = [
   { to: "/coach", label: "AI Coach" },
   { to: "/activities", label: "Sessions" },
+  { to: "/crew", label: "Crew" },
 ];
+
+// Titik hijau + jumlah skater yang lagi online (realtime dari Socket.IO)
+function OnlineBadge() {
+  const { isConnected, onlineCount } = useContext(socketContext);
+  if (!isConnected) return null;
+
+  return (
+    <span className="mr-1 hidden items-center gap-2 rounded-full border border-line px-3 py-1.5 text-xs text-dim lg:flex" title="Skaters online right now">
+      <span className="relative flex size-2">
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />
+        <span className="relative inline-flex size-2 rounded-full bg-accent" />
+      </span>
+      {onlineCount} online
+    </span>
+  );
+}
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const user = useAuthStore((s) => s.user);
-  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
-  const logout = useAuthStore((s) => s.logout);
+  const user = useAuth((state) => state.user);
+  const isAuthenticated = useAuth((state) => Boolean(state.token));
+  const logout = useAuth((state) => state.logout);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { scrollY } = useScroll();
@@ -84,6 +102,7 @@ export default function Navbar() {
         </div>
 
         <div className="hidden items-center gap-1.5 md:flex">
+          <OnlineBadge />
           {isAuthenticated ? (
             <>
               <NavLink

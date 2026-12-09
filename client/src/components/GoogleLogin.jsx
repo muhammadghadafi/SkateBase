@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import api, { errorMessage } from "@/lib/api";
-import { toast } from "@/lib/toast";
+import api, { errorMessage } from "../helpers/api";
+import { toast } from "../helpers/toast";
 
 const CLIENT_ID = document.querySelector('meta[name="google-client-id"]')?.content || "";
 

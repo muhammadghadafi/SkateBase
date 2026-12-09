@@ -1,13 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import api from "@/lib/api";
-import useAsync from "@/hooks/useAsync";
-import Button from "@/components/Button";
-import Icon from "@/components/Icon";
-import VideoCard from "@/components/VideoCard";
-import Chip from "@/components/Chip";
-import { controlClass } from "@/components/Field";
-import { EmptyState, ErrorState, Page, PageHeader, SkeletonGrid } from "@/components/Page";
+import api, { errorMessage } from "../helpers/api";
+import Button from "../components/Button";
+import Icon from "../components/Icon";
+import VideoCard from "../components/VideoCard";
+import Chip from "../components/Chip";
+import { controlClass } from "../components/Field";
+import { EmptyState, ErrorState, Page, PageHeader, SkeletonGrid } from "../components/Page";
 
 const TRICKS = ["Ollie", "Kickflip", "Heelflip", "Pop shove-it", "Boardslide", "50-50 grind", "Manual", "Frontside 180", "Tre flip"];
 
@@ -79,11 +78,29 @@ export default function Tutorials() {
   const [input, setInput] = useState(query);
   const pageToken = params.get("page") || undefined;
 
-  const { data, loading, error, reload } = useAsync(
-    () => (query ? searchTutorials(query, pageToken) : loadRecommended()),
-    [query, pageToken],
-    "YouTube search failed. Please try again.",
-  );
+  const [data, setData] = useState({ videos: [] }); // { videos, notice?, next?, prev? }
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Ada query -> search YouTube, kalau kosong -> rekomendasi acak
+  async function fetchTutorials() {
+    try {
+      setLoading(true);
+      setError("");
+      const result = query ? await searchTutorials(query, pageToken) : await loadRecommended();
+
+      setData(result);
+    } catch (error) {
+      setError(errorMessage(error, "YouTube search failed. Please try again."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // fetch ulang setiap query / halaman di URL berubah
+  useEffect(() => {
+    fetchTutorials();
+  }, [query, pageToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function runSearch(text) {
     const q = text.trim();
@@ -154,7 +171,7 @@ export default function Tutorials() {
       {loading ? (
         <SkeletonGrid count={6} className="aspect-video" />
       ) : error ? (
-        <ErrorState message={error} onRetry={reload} />
+        <ErrorState message={error} onRetry={fetchTutorials} />
       ) : data.videos.length === 0 ? (
         <EmptyState icon="play" title="No tutorials found" description="Try a different trick name." />
       ) : (

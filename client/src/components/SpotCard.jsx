@@ -1,18 +1,18 @@
 import { Link } from "react-router";
 import { motion } from "motion/react";
-import useAuthStore from "@/store/authStore";
-import useFavoriteStore from "@/store/favoriteStore";
-import { capitalize } from "@/lib/helpers";
-import { EASE, trackSpotlight } from "@/lib/motion";
+import useAuth from "../stores/useAuth";
+import useFavorites from "../stores/useFavorites";
+import { capitalize } from "../helpers/helpers";
+import { EASE, trackSpotlight } from "../helpers/motion";
 import Icon from "./Icon";
 import SpotImage from "./SpotImage";
 import FavoriteButton from "./FavoriteButton";
 
 export default function SpotCard({ spot, index = 0 }) {
-  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
-  const saved = useFavoriteStore((s) => s.isSpotSaved(spot));
-  const pending = useFavoriteStore((s) => Boolean(s.pending[`spot:${spot.id}`]));
-  const toggleSpot = useFavoriteStore((s) => s.toggleSpot);
+  const isAuthenticated = useAuth((state) => Boolean(state.token));
+  const saved = useFavorites((state) => state.isSpotSaved(spot));
+  const pending = useFavorites((state) => Boolean(state.pending[`spot:${spot.id}`]));
+  const toggleSpot = useFavorites((state) => state.toggleSpot);
 
   // Lists without a count (e.g. favorites) skip the badge.
   const hasCount = typeof spot.favoriteCount === "number";

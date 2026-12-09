@@ -1,16 +1,15 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { motion, useScroll, useTransform } from "motion/react";
-import api from "@/lib/api";
-import useAsync from "@/hooks/useAsync";
-import useAuthStore from "@/store/authStore";
-import useSpotStore from "@/store/spotStore";
-import Button from "@/components/Button";
-import Icon from "@/components/Icon";
-import SpotCard from "@/components/SpotCard";
-import { EmptyState, ErrorState, SkeletonGrid } from "@/components/Page";
-import { CountUp, Magnetic, Reveal, SplitText } from "@/components/Motion";
-import { trackSpotlight } from "@/lib/motion";
+import api, { errorMessage } from "../helpers/api";
+import useAuth from "../stores/useAuth";
+import useSpots from "../stores/useSpots";
+import Button from "../components/Button";
+import Icon from "../components/Icon";
+import SpotCard from "../components/SpotCard";
+import { EmptyState, ErrorState, SkeletonGrid } from "../components/Page";
+import { CountUp, Magnetic, Reveal, SplitText } from "../components/Motion";
+import { trackSpotlight } from "../helpers/motion";
 
 const HERO_IMAGE =
   "https://images.unsplash.com/photo-1773319358009-d44eb59a0e7e?auto=format&fit=crop&fm=jpg&q=85&w=2400";
@@ -241,17 +240,37 @@ function TutorialBanner() {
 }
 
 export default function Home() {
-  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
-  const { categories, fetchCategories } = useSpotStore();
-  const spots = useAsync(() => api.get("/spots", { params: { limit: 3 } }).then((r) => r.data), [], "Failed to load spots.");
+  const isAuthenticated = useAuth((state) => Boolean(state.token));
+  const { categories, fetchCategories } = useSpots();
+  const [spots, setSpots] = useState([]);
+  const [totalSpots, setTotalSpots] = useState(undefined);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // 3 spot terbaru untuk section "Fresh spots"
+  async function fetchFeaturedSpots() {
+    try {
+      setLoading(true);
+      setError("");
+      const { data } = await api.get("/spots", { params: { limit: 3 } });
+
+      setSpots(data.spots || []);
+      setTotalSpots(data.totalSpots);
+    } catch (error) {
+      setError(errorMessage(error, "Failed to load spots."));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
+    fetchFeaturedSpots();
     fetchCategories();
-  }, [fetchCategories]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- fetch sekali saat halaman dibuka
 
   return (
     <>
-      <Hero totalSpots={spots.data?.totalSpots} categories={categories.length || undefined} />
+      <Hero totalSpots={totalSpots} categories={categories.length || undefined} />
       <Marquee />
 
       {/* Featured spots */}
@@ -273,11 +292,11 @@ export default function Home() {
           </Reveal>
         </div>
 
-        {spots.loading ? (
+        {loading ? (
           <SkeletonGrid count={3} />
-        ) : spots.error ? (
-          <ErrorState message={spots.error} onRetry={spots.reload} />
-        ) : spots.data.spots.length === 0 ? (
+        ) : error ? (
+          <ErrorState message={error} onRetry={fetchFeaturedSpots} />
+        ) : spots.length === 0 ? (
           <EmptyState
             icon="mapPin"
             title="No spots yet"
@@ -286,7 +305,7 @@ export default function Home() {
           />
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {spots.data.spots.map((spot, i) => (
+            {spots.map((spot, i) => (
               <SpotCard key={spot.id} spot={spot} index={i} />
             ))}
           </div>

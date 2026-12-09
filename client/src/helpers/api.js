@@ -1,13 +1,14 @@
 import axios from "axios";
-import useAuthStore from "@/store/authStore";
+import baseUrl from "../constants/baseUrl";
+import useAuth from "../stores/useAuth";
 
-// In development Vite proxies /api to the backend. In production set VITE_API_BASE.
+// Axios instance: semua request ke API lewat sini, token otomatis ditambahkan
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE || "/api",
+  baseURL: baseUrl,
 });
 
 api.interceptors.request.use((config) => {
-  const { token } = useAuthStore.getState();
+  const { token } = useAuth.getState();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -16,7 +17,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const { token, logout } = useAuthStore.getState();
+    const { token, logout } = useAuth.getState();
     if (error.response?.status === 401 && token && error.config?.headers?.Authorization) {
       logout();
     }

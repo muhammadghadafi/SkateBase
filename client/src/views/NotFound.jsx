@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
-import Button from "@/components/Button";
-import { Reveal, SplitText } from "@/components/Motion";
+import Button from "../components/Button";
+import { Reveal, SplitText } from "../components/Motion";
 
 export default function NotFound() {
   return (

@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import api, { errorMessage } from "@/lib/api";
-import useAsync from "@/hooks/useAsync";
-import useSpotStore from "@/store/spotStore";
-import { toast } from "@/lib/toast";
-import { capitalize } from "@/lib/helpers";
-import Button from "@/components/Button";
-import Field from "@/components/Field";
-import { Card, ErrorState, Page, PageHeader } from "@/components/Page";
+import api, { errorMessage } from "../helpers/api";
+import useSpots from "../stores/useSpots";
+import { toast } from "../helpers/toast";
+import { capitalize } from "../helpers/helpers";
+import Button from "../components/Button";
+import Field from "../components/Field";
+import { Card, ErrorState, Page, PageHeader } from "../components/Page";
 
 const EMPTY = { name: "", description: "", categoryId: "", address: "", latitude: "", longitude: "", imageUrl: "" };
 
@@ -19,19 +18,40 @@ export default function SpotEditor() {
   const isEdit = Boolean(id);
   const backTo = isEdit ? `/spots/${id}` : "/spots";
 
-  const existing = useAsync(() => (isEdit ? api.get(`/spots/${id}`).then((r) => r.data.spot) : Promise.resolve(null)), [id]);
+  const [spot, setSpot] = useState(null);
+  const [loading, setLoading] = useState(isEdit);
+  const [error, setError] = useState("");
 
-  if (existing.loading) {
+  // Mode edit: ambil data spot untuk mengisi form (reusable form, sama seperti FormMovie di materi)
+  async function fetchSpot() {
+    try {
+      setLoading(true);
+      setError("");
+      const { data } = await api.get(`/spots/${id}`);
+
+      setSpot(data.spot);
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (isEdit) fetchSpot();
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps -- fetch ulang kalau id berubah
+
+  if (loading) {
     return (
       <Page width="max-w-3xl">
         <div className="h-[600px] animate-pulse rounded-xl bg-panel" />
       </Page>
     );
   }
-  if (existing.error) {
+  if (error) {
     return (
       <Page width="max-w-3xl">
-        <ErrorState message={existing.error} onRetry={existing.reload} />
+        <ErrorState message={error} onRetry={fetchSpot} />
       </Page>
     );
   }
@@ -41,17 +61,17 @@ export default function SpotEditor() {
       <PageHeader
         back={{ to: backTo, label: isEdit ? "Back to spot" : "All spots" }}
         eyebrow={isEdit ? "Edit spot" : "New spot"}
-        title={isEdit ? existing.data.name : "Add a spot"}
+        title={isEdit ? spot.name : "Add a spot"}
         description={isEdit ? "Update the details for this spot." : "Share a place worth skating with the community."}
       />
-      <SpotForm key={id || "new"} initial={existing.data ? toForm(existing.data) : EMPTY} spotId={id} backTo={backTo} />
+      <SpotForm key={id || "new"} initial={spot ? toForm(spot) : EMPTY} spotId={id} backTo={backTo} />
     </Page>
   );
 }
 
 function SpotForm({ initial, spotId, backTo }) {
   const navigate = useNavigate();
-  const { categories, fetchCategories } = useSpotStore();
+  const { categories, fetchCategories } = useSpots();
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);

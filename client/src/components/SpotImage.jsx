@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { spotImageFor } from "@/lib/spotImages";
+import { spotImageFor } from "../helpers/spotImages";
 import { LogoMark } from "./Logo";
 
 /** Spot photo (bundled image → imageUrl) with a branded placeholder when neither loads. */

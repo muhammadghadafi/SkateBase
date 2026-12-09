@@ -8,6 +8,9 @@ const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
   .map((o) => o.trim())
   .filter(Boolean);
 
+// Dipakai juga oleh Socket.IO (lihat server.js)
+app.set('allowedOrigins', allowedOrigins);
+
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin && allowedOrigins.includes(origin)) {

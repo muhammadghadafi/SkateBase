@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import api, { errorMessage } from "@/lib/api";
-import useAsync from "@/hooks/useAsync";
-import useAuthStore from "@/store/authStore";
-import useFavoriteStore from "@/store/favoriteStore";
-import { toast } from "@/lib/toast";
-import { capitalize, formatDate } from "@/lib/helpers";
-import { trackSpotlight } from "@/lib/motion";
-import Avatar from "@/components/Avatar";
-import Button from "@/components/Button";
-import Field from "@/components/Field";
-import Icon from "@/components/Icon";
-import { Card, ErrorState, Page } from "@/components/Page";
-import { CountUp, Reveal, SplitText } from "@/components/Motion";
+import api, { errorMessage } from "../helpers/api";
+import useAuth from "../stores/useAuth";
+import useFavorites from "../stores/useFavorites";
+import { toast } from "../helpers/toast";
+import { capitalize, formatDate } from "../helpers/helpers";
+import { trackSpotlight } from "../helpers/motion";
+import Avatar from "../components/Avatar";
+import Button from "../components/Button";
+import Field from "../components/Field";
+import Icon from "../components/Icon";
+import { Card, ErrorState, Page } from "../components/Page";
+import { CountUp, Reveal, SplitText } from "../components/Motion";
 import { motion } from "motion/react";
 
 const LEVELS = ["beginner", "intermediate", "advanced"];
@@ -20,20 +19,36 @@ const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_SIZE = 2 * 1024 * 1024;
 
 export default function Profile() {
-  const setStoredUser = useAuthStore((s) => s.setUser);
-  const savedSpots = useFavoriteStore((s) => s.spots.length);
-  const savedVideos = useFavoriteStore((s) => s.videos.length);
+  const setStoredUser = useAuth((state) => state.setUser);
+  const savedSpots = useFavorites((state) => state.spots.length);
+  const savedVideos = useFavorites((state) => state.videos.length);
   const [editing, setEditing] = useState(false);
 
-  const { data: user, loading, error, reload, setData } = useAsync(
-    () => api.get("/auth/me").then((r) => r.data.user),
-    [],
-    "Failed to load your profile.",
-  );
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function fetchProfile() {
+    try {
+      setLoading(true);
+      setError("");
+      const { data } = await api.get("/auth/me");
+
+      setUser(data.user);
+    } catch (error) {
+      setError(errorMessage(error, "Failed to load your profile."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchProfile();
+  }, []); // fetch sekali saat halaman dibuka
 
   function onSaved(updated) {
-    setData(updated);
-    setStoredUser({ ...useAuthStore.getState().user, ...updated });
+    setUser(updated);
+    setStoredUser({ ...useAuth.getState().user, ...updated });
     setEditing(false);
   }
 
@@ -47,7 +62,7 @@ export default function Profile() {
   if (error) {
     return (
       <Page width="max-w-4xl">
-        <ErrorState message={error} onRetry={reload} />
+        <ErrorState message={error} onRetry={fetchProfile} />
       </Page>
     );
   }

@@ -1,9 +1,9 @@
 import { Navigate, Outlet, useLocation } from "react-router";
-import useAuthStore from "@/store/authStore";
+import useAuth from "../stores/useAuth";
 
 /** Sends signed-out visitors to /login and brings them back afterwards. */
 export default function ProtectedRoute() {
-  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
+  const isAuthenticated = useAuth((state) => Boolean(state.token));
   const location = useLocation();
 
   if (!isAuthenticated) {

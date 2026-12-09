@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import useFavoriteStore from "@/store/favoriteStore";
-import Button from "@/components/Button";
-import SpotCard from "@/components/SpotCard";
-import VideoCard from "@/components/VideoCard";
-import { EmptyState, ErrorState, Page, PageHeader, SkeletonGrid } from "@/components/Page";
+import useFavorites from "../stores/useFavorites";
+import Button from "../components/Button";
+import SpotCard from "../components/SpotCard";
+import VideoCard from "../components/VideoCard";
+import { EmptyState, ErrorState, Page, PageHeader, SkeletonGrid } from "../components/Page";
 
 export default function Favorites() {
-  const { spots, videos, status, error, fetchFavorites } = useFavoriteStore();
+  const { spots, videos, status, error, fetchFavorites } = useFavorites();
   const [tab, setTab] = useState("spots");
 
   useEffect(() => {

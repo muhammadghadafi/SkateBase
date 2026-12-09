@@ -1,20 +1,21 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import useAuthStore from "@/store/authStore";
-import useSpotStore from "@/store/spotStore";
-import { capitalize } from "@/lib/helpers";
-import Button from "@/components/Button";
-import Icon from "@/components/Icon";
-import SpotCard from "@/components/SpotCard";
-import Chip from "@/components/Chip";
-import { controlClass } from "@/components/Field";
-import { EmptyState, ErrorState, Page, PageHeader, SkeletonGrid } from "@/components/Page";
+import useAuth from "../stores/useAuth";
+import useSpots from "../stores/useSpots";
+import { socket } from "../socket/socket";
+import { capitalize } from "../helpers/helpers";
+import Button from "../components/Button";
+import Icon from "../components/Icon";
+import SpotCard from "../components/SpotCard";
+import Chip from "../components/Chip";
+import { controlClass } from "../components/Field";
+import { EmptyState, ErrorState, Page, PageHeader, SkeletonGrid } from "../components/Page";
 
 const PAGE_SIZE = 12;
 
 export default function SpotList() {
-  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
-  const { spots, totalSpots, totalPages, loading, error, categories, fetchSpots, fetchCategories } = useSpotStore();
+  const isAuthenticated = useAuth((state) => Boolean(state.token));
+  const { spots, totalSpots, totalPages, loading, error, categories, fetchSpots, fetchCategories } = useSpots();
 
   // Filters live in the URL so results are shareable and survive the back button.
   const [params, setParams] = useSearchParams();
@@ -29,6 +30,19 @@ export default function SpotList() {
 
   useEffect(() => {
     fetchSpots({ search: search || undefined, categoryId: categoryId || undefined, page, limit: PAGE_SIZE });
+  }, [search, categoryId, page, fetchSpots]);
+
+  // realtime: ada spot baru -> fetch ulang list dengan filter yang sama
+  useEffect(() => {
+    function handleSpotCreated() {
+      fetchSpots({ search: search || undefined, categoryId: categoryId || undefined, page, limit: PAGE_SIZE });
+    }
+
+    socket.on("spot:created", handleSpotCreated);
+
+    return () => {
+      socket.off("spot:created", handleSpotCreated);
+    };
   }, [search, categoryId, page, fetchSpots]);
 
   function update(changes) {

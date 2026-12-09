@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { animate, motion, useInView, useScroll, useSpring } from "motion/react";
 
-import { EASE } from "@/lib/motion";
+import { EASE } from "../helpers/motion";
 
 /**
  * Headline that slides up word by word from behind a mask.

@@ -1,12 +1,12 @@
+import { useEffect, useState } from "react";
 import { useParams } from "react-router";
-import api from "@/lib/api";
-import useAsync from "@/hooks/useAsync";
-import useAuthStore from "@/store/authStore";
-import useFavoriteStore from "@/store/favoriteStore";
-import { formatDate } from "@/lib/helpers";
-import Button from "@/components/Button";
-import Icon from "@/components/Icon";
-import { BackLink, ErrorState, Page } from "@/components/Page";
+import api, { errorMessage } from "../helpers/api";
+import useAuth from "../stores/useAuth";
+import useFavorites from "../stores/useFavorites";
+import { formatDate } from "../helpers/helpers";
+import Button from "../components/Button";
+import Icon from "../components/Icon";
+import { BackLink, ErrorState, Page } from "../components/Page";
 
 // YouTube returns ISO-8601 durations ("PT4M13S").
 function isoToSeconds(iso = "") {
@@ -16,16 +16,29 @@ function isoToSeconds(iso = "") {
 
 export default function TutorialDetail() {
   const { videoId } = useParams();
-  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
-  const saved = useFavoriteStore((s) => s.isVideoSaved(videoId));
-  const pending = useFavoriteStore((s) => Boolean(s.pending[`video:${videoId}`]));
-  const toggleVideo = useFavoriteStore((s) => s.toggleVideo);
+  const isAuthenticated = useAuth((state) => Boolean(state.token));
+  const saved = useFavorites((state) => state.isVideoSaved(videoId));
+  const pending = useFavorites((state) => Boolean(state.pending[`video:${videoId}`]));
+  const toggleVideo = useFavorites((state) => state.toggleVideo);
 
-  const { data: video, error, reload } = useAsync(
-    () => api.get(`/tutorials/${videoId}`).then((r) => r.data.video),
-    [videoId],
-    "Couldn't load this video.",
-  );
+  const [video, setVideo] = useState(null);
+  const [error, setError] = useState("");
+
+  async function fetchVideo() {
+    try {
+      setVideo(null);
+      setError("");
+      const { data } = await api.get(`/tutorials/${videoId}`);
+
+      setVideo(data.video);
+    } catch (error) {
+      setError(errorMessage(error, "Couldn't load this video."));
+    }
+  }
+
+  useEffect(() => {
+    fetchVideo();
+  }, [videoId]); // eslint-disable-line react-hooks/exhaustive-deps -- fetch ulang kalau video berubah
 
   return (
     <Page width="max-w-5xl">
@@ -44,7 +57,7 @@ export default function TutorialDetail() {
 
       {error ? (
         <div className="mt-8">
-          <ErrorState message={error} onRetry={reload} />
+          <ErrorState message={error} onRetry={fetchVideo} />
         </div>
       ) : !video ? (
         <div className="mt-8 space-y-3">

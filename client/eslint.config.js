@@ -17,5 +17,10 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // Pola fetch dari materi: useEffect(() => { fetchX() }, []) dengan setLoading / setData di dalam fetchX.
+      // Rule ini menganggap pola itu salah, jadi dimatikan supaya pola materi bisa dipakai.
+      "react-hooks/set-state-in-effect": "off",
+    },
   },
 ])

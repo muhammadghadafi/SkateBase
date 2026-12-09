@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import api, { errorMessage } from "@/lib/api";
-import { toast } from "@/lib/toast";
-import AuthLayout from "@/components/AuthLayout";
-import Button from "@/components/Button";
-import Field from "@/components/Field";
+import api, { errorMessage } from "../helpers/api";
+import { toast } from "../helpers/toast";
+import AuthLayout from "../components/AuthLayout";
+import Button from "../components/Button";
+import Field from "../components/Field";
 
 export default function Login() {
   const [form, setForm] = useState({ email: "", password: "" });

@@ -1,18 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { motion } from "motion/react";
-import api, { errorMessage } from "@/lib/api";
-import useAsync from "@/hooks/useAsync";
-import useAuthStore from "@/store/authStore";
-import useFavoriteStore from "@/store/favoriteStore";
-import { toast } from "@/lib/toast";
-import { capitalize, formatDate } from "@/lib/helpers";
-import Button from "@/components/Button";
-import Icon from "@/components/Icon";
-import Avatar from "@/components/Avatar";
-import SpotImage from "@/components/SpotImage";
-import { BackLink, Card, ErrorState, Page } from "@/components/Page";
-import { Reveal, SplitText } from "@/components/Motion";
+import api, { errorMessage } from "../helpers/api";
+import useAuth from "../stores/useAuth";
+import useFavorites from "../stores/useFavorites";
+import { toast } from "../helpers/toast";
+import { capitalize, formatDate } from "../helpers/helpers";
+import Button from "../components/Button";
+import Icon from "../components/Icon";
+import Avatar from "../components/Avatar";
+import SpotImage from "../components/SpotImage";
+import { BackLink, Card, ErrorState, Page } from "../components/Page";
+import { Reveal, SplitText } from "../components/Motion";
 
 function validCoords(spot) {
   const lat = Number(spot.latitude);
@@ -24,16 +23,32 @@ function validCoords(spot) {
 export default function SpotDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const user = useAuthStore((s) => s.user);
-  const { data: spot, loading, error, reload } = useAsync(
-    () => api.get(`/spots/${id}`).then((r) => r.data.spot),
-    [id],
-    "Spot not found.",
-  );
-  const saved = useFavoriteStore((s) => (spot ? s.isSpotSaved(spot) : false));
-  const pending = useFavoriteStore((s) => Boolean(s.pending[`spot:${id}`]));
-  const toggleSpot = useFavoriteStore((s) => s.toggleSpot);
+  const user = useAuth((state) => state.user);
+  const [spot, setSpot] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const saved = useFavorites((state) => (spot ? state.isSpotSaved(spot) : false));
+  const pending = useFavorites((state) => Boolean(state.pending[`spot:${id}`]));
+  const toggleSpot = useFavorites((state) => state.toggleSpot);
   const [deleting, setDeleting] = useState(false);
+
+  async function fetchSpot() {
+    try {
+      setLoading(true);
+      setError("");
+      const { data } = await api.get(`/spots/${id}`);
+
+      setSpot(data.spot);
+    } catch (error) {
+      setError(errorMessage(error, "Spot not found."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchSpot();
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps -- fetch ulang kalau id berubah
 
   if (loading) {
     return (
@@ -48,7 +63,7 @@ export default function SpotDetail() {
     return (
       <Page width="max-w-6xl">
         <BackLink to="/spots">All spots</BackLink>
-        <ErrorState message={error} onRetry={reload} />
+        <ErrorState message={error} onRetry={fetchSpot} />
       </Page>
     );
   }

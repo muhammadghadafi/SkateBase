@@ -1,18 +1,18 @@
 import { Link } from "react-router";
 import { motion } from "motion/react";
-import useAuthStore from "@/store/authStore";
-import useFavoriteStore from "@/store/favoriteStore";
-import { formatSeconds } from "@/lib/helpers";
-import { EASE, trackSpotlight } from "@/lib/motion";
+import useAuth from "../stores/useAuth";
+import useFavorites from "../stores/useFavorites";
+import { formatSeconds } from "../helpers/helpers";
+import { EASE, trackSpotlight } from "../helpers/motion";
 import Icon from "./Icon";
 import FavoriteButton from "./FavoriteButton";
 
 /** YouTube tutorial card; opens the in-app player. */
 export default function VideoCard({ video, index = 0 }) {
-  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
-  const saved = useFavoriteStore((s) => s.isVideoSaved(video.videoId));
-  const pending = useFavoriteStore((s) => Boolean(s.pending[`video:${video.videoId}`]));
-  const toggleVideo = useFavoriteStore((s) => s.toggleVideo);
+  const isAuthenticated = useAuth((state) => Boolean(state.token));
+  const saved = useFavorites((state) => state.isVideoSaved(video.videoId));
+  const pending = useFavorites((state) => Boolean(state.pending[`video:${video.videoId}`]));
+  const toggleVideo = useFavorites((state) => state.toggleVideo);
   const duration = formatSeconds(video.durationSeconds);
 
   return (

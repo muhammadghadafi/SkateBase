@@ -19,6 +19,7 @@ A full-stack web app for skateboarders, built with React, Express, PostgreSQL, G
 - **AI Coach.** Chat with a coach powered by Google Gemini. It knows your skill level and favourite tricks, and your conversation history is saved.
 - **Sessions.** Log practice sessions (date, trick, duration, 1–5 rating, notes, video link), filter them by trick, and see your totals add up.
 - **Favorites.** Save spots and tutorials to your own collection.
+- **Crew chat (realtime).** Chat with every skater who is online, using Socket.IO. The navbar shows how many skaters are online, and the spot list refreshes, with a toast, when someone adds a new spot.
 - **Accounts.** Sign up with email and password or with Google. Your profile includes an avatar, skill level and preferred tricks.
 - **Motion design.** Split-text reveals, a parallax hero, shared-layout transitions and hover effects. All of them turn off automatically when the user prefers reduced motion.
 
@@ -36,8 +37,8 @@ A full-stack web app for skateboarders, built with React, Express, PostgreSQL, G
 
 | Layer | Tools |
 |---|---|
-| Frontend | React 19, Vite, Tailwind CSS v4, React Router, Zustand, Motion, Axios, React Markdown |
-| Backend | Node.js, Express, Sequelize, PostgreSQL, JWT, bcrypt, Multer |
+| Frontend | React 19, Vite, Tailwind CSS v4, React Router, Zustand, Motion, Axios, Socket.IO client, React Markdown |
+| Backend | Node.js, Express, Socket.IO, Sequelize, PostgreSQL, JWT, bcrypt, Multer |
 | Integrations | Google Gemini (AI coach), YouTube Data API v3 (tutorials), Google Identity Services (sign-in) |
 | Testing | Jest and Supertest, with a 90% coverage threshold |
 | Hosting | Vercel (client), AWS EC2 with Nginx and PM2 (API), Supabase Postgres (database) |
@@ -49,12 +50,15 @@ flowchart LR
   B[Browser] -->|HTTPS| V[Vercel<br/>React SPA]
   V -->|/api and /uploads proxy| N[Nginx on AWS EC2]
   N --> E[Express API<br/>PM2]
+  B -. WebSocket .-> N
   E --> D[(Supabase<br/>PostgreSQL)]
   E --> G[Google Gemini]
   E --> Y[YouTube Data API]
 ```
 
 Vercel rewrites `/api/*` and `/uploads/*` to the API server (see [client/vercel.json](client/vercel.json)). The browser only ever talks to one HTTPS origin, so the app needs no CORS setup and has no mixed-content issues.
+
+Realtime features use Socket.IO on the same Express server. Vercel rewrites cannot carry WebSockets, so in production the client connects straight to the API through `VITE_SOCKET_URL`, which must be an HTTPS address. The steps are in [docs/BLUEPRINT.md](docs/BLUEPRINT.md#realtime-di-production).
 
 ## Project structure
 
@@ -63,16 +67,20 @@ SkateBase/
 ├── client/          React app (Vite)
 │   └── src/
 │       ├── components/   UI building blocks (Button, Field, SpotCard, Motion helpers…)
-│       ├── views/        One file per page
-│       ├── store/        Zustand stores (auth, favorites, spots)
-│       ├── hooks/        useAsync data loader
-│       └── lib/          API client, helpers, toasts
+│       ├── views/        One file per page, plus BaseLayout (navbar + outlet)
+│       ├── stores/       Zustand stores: useAuth, useSpots, useFavorites (devtools, immer)
+│       ├── contexts/     initialContext + SocketProvider (connection status, online count)
+│       ├── socket/       Socket.IO client instance
+│       ├── constants/    baseUrl
+│       └── helpers/      Axios instance, helpers, toasts
 ├── server/          Express API
-│   ├── src/              controllers, routes, models, migrations, seeders, services
+│   ├── src/              controllers, routes, models, migrations, seeders, services, socket
 │   ├── tests/            Jest + Supertest suites
 │   └── postman/          API collection
-└── docs/screenshots/
+└── docs/             BLUEPRINT.md (how this project is built) and screenshots
 ```
+
+The patterns used here (Zustand stores, Context, Socket.IO, data fetching and route guards) are explained step by step in [docs/BLUEPRINT.md](docs/BLUEPRINT.md), written in Indonesian, as a starting point for new projects.
 
 ## Run it locally
 
@@ -98,7 +106,7 @@ npm install
 npm run dev                 # http://localhost:5173
 ```
 
-In development, Vite proxies `/api` and `/uploads` to `localhost:3000`, so you don't need to configure the client. To enable Google sign-in, put your OAuth Client ID in the `google-client-id` meta tag in [client/index.html](client/index.html).
+In development, Vite proxies `/api`, `/uploads` and `/socket.io` to `localhost:3000`, so you don't need to configure the client. To enable Google sign-in, put your OAuth Client ID in the `google-client-id` meta tag in [client/index.html](client/index.html).
 
 ### Environment variables (server)
 
@@ -116,12 +124,21 @@ In development, Vite proxies `/api` and `/uploads` to `localhost:3000`, so you d
 
 In development and test, the database settings come from [server/src/config/config.json](server/src/config/config.json).
 
+### Environment variables (client, optional)
+
+| Variable | Purpose |
+|---|---|
+| `VITE_API_BASE` | API base URL (default `/api`) |
+| `VITE_SOCKET_URL` | Socket.IO server URL. Leave it empty locally; in production, use the API's HTTPS address |
+
 ## Tests
 
 ```bash
 cd server
 npm test
 ```
+
+The suite covers the REST API and the Socket.IO events (chat, online count, guests who can't send messages, and `spot:created`).
 
 ## Deployment
 
@@ -131,6 +148,8 @@ npm test
   ```bash
   cd ~/SkateBase/server && git pull && npm ci && pm2 restart skatebase-api
   ```
+
+  For realtime features, nginx must also forward WebSocket upgrades (`Upgrade` and `Connection` headers).
 - **Database.** Supabase Postgres. Run migrations with `NODE_ENV=production npm run db:migrate`.
 
 The full API reference is in [server/README.md](server/README.md).

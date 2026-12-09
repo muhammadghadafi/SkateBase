@@ -111,9 +111,14 @@ class SpotController {
         isPublic: true
       });
 
+      const newSpot = await Spot.findByPk(spot.id, { include: withRelations() });
+
+      // realtime: kabari semua client kalau ada spot baru
+      req.app.get('io')?.emit('spot:created', { id: newSpot.id, name: newSpot.name, createdBy: newSpot.createdBy });
+
       res.status(201).json({
         message: 'Spot created successfully',
-        spot: await Spot.findByPk(spot.id, { include: withRelations() })
+        spot: newSpot
       });
     } catch (err) {
       next(err);

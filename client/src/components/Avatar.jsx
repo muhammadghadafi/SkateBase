@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { initials, resolveAvatarUrl } from "@/lib/helpers";
+import { initials, resolveAvatarUrl } from "../helpers/helpers";
 
 /** Round user picture with an initials fallback. `src` may be an uploaded path or a URL. */
 export default function Avatar({ src, name, className = "size-9 text-xs" }) {

@@ -1,9 +1,9 @@
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { motion } from "motion/react";
 import { Reveal, SplitText } from "./Motion";
-import useAuthStore from "@/store/authStore";
-import useFavoriteStore from "@/store/favoriteStore";
-import { toast } from "@/lib/toast";
+import useAuth from "../stores/useAuth";
+import useFavorites from "../stores/useFavorites";
+import { toast } from "../helpers/toast";
 import Logo from "./Logo";
 import GoogleLogin from "./GoogleLogin";
 
@@ -12,8 +12,8 @@ import GoogleLogin from "./GoogleLogin";
  * to call with the { access_token, user } payload from the API.
  */
 export default function AuthLayout({ title, subtitle, children, footer }) {
-  const isAuthenticated = useAuthStore((s) => Boolean(s.token));
-  const login = useAuthStore((s) => s.login);
+  const isAuthenticated = useAuth((state) => Boolean(state.token));
+  const login = useAuth((state) => state.login);
   const location = useLocation();
   const navigate = useNavigate();
   const from = location.state?.from?.pathname || "/";
@@ -22,7 +22,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
 
   function onAuthenticated(data) {
     login(data);
-    useFavoriteStore.getState().fetchFavorites();
+    useFavorites.getState().fetchFavorites();
     toast({ text: `Welcome, ${data.user.displayName || data.user.username || "skater"}!`, type: "success" });
     navigate(from, { replace: true });
   }

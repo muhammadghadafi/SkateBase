@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import api, { errorMessage } from "@/lib/api";
-import useAsync from "@/hooks/useAsync";
-import useSpotStore from "@/store/spotStore";
-import { toast } from "@/lib/toast";
-import { capitalize } from "@/lib/helpers";
-import Button from "@/components/Button";
-import Field from "@/components/Field";
-import Icon from "@/components/Icon";
-import { Card, ErrorState, Page, PageHeader } from "@/components/Page";
+import api, { errorMessage } from "../helpers/api";
+import useSpots from "../stores/useSpots";
+import { toast } from "../helpers/toast";
+import { capitalize } from "../helpers/helpers";
+import Button from "../components/Button";
+import Field from "../components/Field";
+import Icon from "../components/Icon";
+import { Card, ErrorState, Page, PageHeader } from "../components/Page";
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
 
@@ -25,10 +24,28 @@ const toForm = (a) => ({
 /** Log (/activities/create) or edit (/activities/:id/edit) a session. */
 export default function ActivityEditor() {
   const { id } = useParams();
-  const existing = useAsync(
-    () => (id ? api.get(`/activities/${id}`).then((r) => r.data.activity) : Promise.resolve(null)),
-    [id],
-  );
+  const [activity, setActivity] = useState(null);
+  const [loading, setLoading] = useState(Boolean(id));
+  const [error, setError] = useState("");
+
+  // Mode edit: ambil data session untuk mengisi form
+  async function fetchActivity() {
+    try {
+      setLoading(true);
+      setError("");
+      const { data } = await api.get(`/activities/${id}`);
+
+      setActivity(data.activity);
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (id) fetchActivity();
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps -- fetch ulang kalau id berubah
 
   return (
     <Page width="max-w-2xl">
@@ -38,12 +55,12 @@ export default function ActivityEditor() {
         title={id ? "Edit session" : "Log a session"}
         description="Note what you worked on and how it felt."
       />
-      {existing.loading ? (
+      {loading ? (
         <div className="h-[520px] animate-pulse rounded-xl bg-panel" />
-      ) : existing.error ? (
-        <ErrorState message={existing.error} onRetry={existing.reload} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={fetchActivity} />
       ) : (
-        <ActivityForm key={id || "new"} initial={toForm(existing.data)} activityId={id} />
+        <ActivityForm key={id || "new"} initial={toForm(activity)} activityId={id} />
       )}
     </Page>
   );
@@ -51,7 +68,7 @@ export default function ActivityEditor() {
 
 function ActivityForm({ initial, activityId }) {
   const navigate = useNavigate();
-  const { categories, fetchCategories } = useSpotStore();
+  const { categories, fetchCategories } = useSpots();
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
 

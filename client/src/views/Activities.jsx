@@ -1,14 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import api, { errorMessage } from "@/lib/api";
-import useAsync from "@/hooks/useAsync";
-import { toast } from "@/lib/toast";
-import { capitalize, formatDate } from "@/lib/helpers";
-import Button from "@/components/Button";
-import Icon from "@/components/Icon";
-import { controlClass } from "@/components/Field";
-import { Card, EmptyState, ErrorState, Page, PageHeader } from "@/components/Page";
-import { CountUp, Reveal } from "@/components/Motion";
+import api, { errorMessage } from "../helpers/api";
+import { toast } from "../helpers/toast";
+import { capitalize, formatDate } from "../helpers/helpers";
+import Button from "../components/Button";
+import Icon from "../components/Icon";
+import { controlClass } from "../components/Field";
+import { Card, EmptyState, ErrorState, Page, PageHeader } from "../components/Page";
+import { CountUp, Reveal } from "../components/Motion";
 
 function Stars({ value }) {
   if (!value) return null;
@@ -41,19 +40,35 @@ export default function Activities() {
   const [input, setInput] = useState(trick);
   const [deletingId, setDeletingId] = useState(null);
 
-  const { data, loading, error, reload, setData } = useAsync(
-    () => api.get("/activities", { params: { trick: trick || undefined, limit: 100 } }).then((r) => r.data.activities),
-    [trick],
-    "Failed to load your sessions.",
-  );
-  const activities = data || [];
+  const [activities, setActivities] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function fetchActivities() {
+    try {
+      setLoading(true);
+      setError("");
+      const { data } = await api.get("/activities", { params: { trick: trick || undefined, limit: 100 } });
+
+      setActivities(data.activities || []);
+    } catch (error) {
+      setError(errorMessage(error, "Failed to load your sessions."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // fetch ulang setiap filter trick di URL berubah
+  useEffect(() => {
+    fetchActivities();
+  }, [trick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleDelete(activity) {
     if (!window.confirm(`Delete your "${activity.trickName}" session?`)) return;
     setDeletingId(activity.id);
     try {
       await api.delete(`/activities/${activity.id}`);
-      setData((list) => list.filter((a) => a.id !== activity.id));
+      setActivities((list) => list.filter((a) => a.id !== activity.id));
       toast({ text: "Session deleted.", type: "success" });
     } catch (err) {
       toast({ text: errorMessage(err, "Couldn't delete the session."), type: "error" });
@@ -116,7 +131,7 @@ export default function Activities() {
           ))}
         </div>
       ) : error ? (
-        <ErrorState message={error} onRetry={reload} />
+        <ErrorState message={error} onRetry={fetchActivities} />
       ) : activities.length === 0 ? (
         <EmptyState
           icon="activity"

@@ -80,30 +80,31 @@ function Hero({ totalSpots, categories }) {
         className="absolute top-1/3 -left-40 -z-10 size-[520px] rounded-full bg-accent/15 blur-[140px]"
       />
 
-      <motion.div style={{ y: textY, opacity: fade }} className="mx-auto w-full max-w-7xl px-5 pb-16 sm:px-8 lg:pb-20">
+      <motion.div style={{ y: textY, opacity: fade }} className="mx-auto w-full max-w-7xl px-5 pb-[clamp(2rem,7dvh,5rem)] sm:px-8">
         <motion.p
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.1 }}
-          className="eyebrow mb-6 flex items-center gap-3 !text-fg/70"
+          className="eyebrow mb-6 flex items-center gap-3 !text-fg/70 short:mb-4"
         >
           <span className="h-px w-10 bg-accent" /> Skateboarding is a lifestyle
         </motion.p>
 
+        {/* Ukuran judul ikut lebar DAN tinggi layar, supaya hero muat di laptop layar pendek (zoom 100%) */}
         <SplitText
           lines={["Find your", { text: "own line.", className: "text-accent" }, { text: "Ride free.", className: "text-outline text-fg/60" }]}
           delay={0.2}
-          className="font-display text-[clamp(3.6rem,12vw,10.5rem)]"
+          className="font-display text-[clamp(3rem,min(12vw,calc((100dvh-25rem)/3)),10.5rem)]"
         />
 
-        <div className="mt-10 flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
+        <div className="mt-10 short:mt-6 flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <Reveal delay={0.7} y={16}>
               <p className="max-w-md text-lg leading-relaxed text-fg/80">
                 Discover skate spots, learn new tricks, and train smarter with a coach that adapts to you.
               </p>
             </Reveal>
-            <Reveal delay={0.85} y={16} className="mt-8 flex flex-wrap gap-3">
+            <Reveal delay={0.85} y={16} className="mt-8 flex flex-wrap gap-3 short:mt-5">
               <Magnetic>
                 <Button to="/spots" size="lg">
                   Explore spots <Icon name="arrowUpRight" className="size-4" />
